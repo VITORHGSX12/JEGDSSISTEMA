@@ -59,6 +59,21 @@ type SlideDef = {
   payload?: any;
 };
 
+function getHojeIsoLocal(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function dataEventoJaPassou(dataIso?: string | null): boolean {
+  if (!dataIso) return false;
+  const iso = dataIso.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  return iso < getHojeIsoLocal();
+}
+
 export default function TelaoEventosPage() {
   const [municipioId, setMunicipioId] = useState<string | undefined>(undefined);
   const [siglaEvento, setSiglaEvento] = useState('JEGDS 2026');
@@ -910,6 +925,7 @@ export default function TelaoEventosPage() {
             totalPaginas: number;
             totalJogos: number;
           };
+          const todosPassados = dados.jogos.length > 0 && dados.jogos.every((j) => dataEventoJaPassou(j.dataEvento));
           return (
             <div className="w-full max-w-5xl max-h-full flex flex-col gap-4 overflow-hidden">
               {/* Título em Destaque da Modalidade */}
@@ -926,7 +942,7 @@ export default function TelaoEventosPage() {
                   </div>
                   <div className="min-w-0">
                     <span className="block text-[11px] font-black uppercase tracking-widest text-amber-300">
-                      Programação da Modalidade
+                      {todosPassados ? 'Reveja o que aconteceu' : 'Programação da Modalidade'}
                     </span>
                     <h2 className="text-2xl sm:text-4xl font-black uppercase tracking-tight truncate text-white leading-none mt-0.5">
                       {dados.modNome}
@@ -947,43 +963,53 @@ export default function TelaoEventosPage() {
 
               {/* Lista de Jogos da Modalidade com Horário e Categoria */}
               <div className="space-y-3 overflow-hidden">
-                {dados.jogos.map((p: PartidaEventoItem) => (
-                  <div
-                    key={p.id}
-                    className={`rounded-2xl px-5 sm:px-6 py-3.5 border-l-8 border-l-[#00A878] border shadow-sm flex flex-col md:flex-row items-center justify-between gap-3 ${
-                      temaEscuro ? 'bg-[#15221E] border-white/10' : 'bg-white border-[#E2EAE5]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-4 min-w-0 w-full md:w-auto">
-                      <div className="px-3.5 py-2 rounded-xl bg-[#00A878] text-white text-center shrink-0 min-w-[84px]">
-                        <span className="block text-xl font-black font-mono leading-none">{p.horario}</span>
-                        {p.dataEvento && (
-                          <span className="block text-[10px] font-bold opacity-90 mt-0.5">
-                            {formatarDataBR(p.dataEvento)}
-                          </span>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2.5 py-0.5 rounded-md bg-[#8B1D2C]/10 text-[#8B1D2C] dark:bg-rose-500/20 dark:text-rose-300 text-xs font-black uppercase tracking-wider">
-                            {p.categoria} ({p.sexo === 'FEMININO' ? 'Fem' : 'Masc'})
-                          </span>
-                          <span className={`text-xs font-black uppercase tracking-wider ${temaEscuro ? 'text-amber-300' : 'text-[#8B1D2C]'}`}>
-                            • {p.grupo || FASES_LABEL[p.fase] || p.fase}
-                          </span>
+                {dados.jogos.map((p: PartidaEventoItem) => {
+                  const jaPassou = dataEventoJaPassou(p.dataEvento);
+                  return (
+                    <div
+                      key={p.id}
+                      className={`rounded-2xl px-5 sm:px-6 py-3.5 border-l-8 border shadow-sm flex flex-col md:flex-row items-center justify-between gap-3 ${
+                        jaPassou ? 'border-l-amber-500' : 'border-l-[#00A878]'
+                      } ${
+                        temaEscuro ? 'bg-[#15221E] border-white/10' : 'bg-white border-[#E2EAE5]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-4 min-w-0 w-full md:w-auto">
+                        <div className={`px-3.5 py-2 rounded-xl text-white text-center shrink-0 min-w-[84px] ${jaPassou ? 'bg-amber-600' : 'bg-[#00A878]'}`}>
+                          <span className="block text-xl font-black font-mono leading-none">{p.horario}</span>
+                          {p.dataEvento && (
+                            <span className="block text-[10px] font-bold opacity-90 mt-0.5">
+                              {formatarDataBR(p.dataEvento)}
+                            </span>
+                          )}
                         </div>
-                        <h3 className="text-xl sm:text-2xl font-black mt-1 truncate">
-                          {p.escolaASigla || p.escolaANome}{' '}
-                          <span className="text-[#00A878] mx-2">×</span>{' '}
-                          {p.escolaBSigla || p.escolaBNome}
-                        </h3>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-2.5 py-0.5 rounded-md bg-[#8B1D2C]/10 text-[#8B1D2C] dark:bg-rose-500/20 dark:text-rose-300 text-xs font-black uppercase tracking-wider">
+                              {p.categoria} ({p.sexo === 'FEMININO' ? 'Fem' : 'Masc'})
+                            </span>
+                            <span className={`text-xs font-black uppercase tracking-wider ${temaEscuro ? 'text-amber-300' : 'text-[#8B1D2C]'}`}>
+                              • {p.grupo || FASES_LABEL[p.fase] || p.fase}
+                            </span>
+                            {jaPassou && (
+                              <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black uppercase tracking-wider">
+                                Reveja o que aconteceu
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="text-xl sm:text-2xl font-black mt-1 truncate">
+                            {p.escolaASigla || p.escolaANome}{' '}
+                            <span className={`mx-2 ${jaPassou ? 'text-amber-500' : 'text-[#00A878]'}`}>×</span>{' '}
+                            {p.escolaBSigla || p.escolaBNome}
+                          </h3>
+                        </div>
+                      </div>
+                      <div className={`text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 ${temaEscuro ? 'text-slate-300' : 'text-slate-500'}`}>
+                        <MapPin className={`w-4 h-4 ${jaPassou ? 'text-amber-500' : 'text-[#00A878]'}`} /> {p.local || 'Quadra Oficial'}
                       </div>
                     </div>
-                    <div className={`text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 ${temaEscuro ? 'text-slate-300' : 'text-slate-500'}`}>
-                      <MapPin className="w-4 h-4 text-[#00A878]" /> {p.local || 'Quadra Oficial'}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           );
@@ -1051,23 +1077,44 @@ export default function TelaoEventosPage() {
                 </div>
               )}
 
-              {slideAtual.payload.proximos.length > 0 && (
-                <div className={`rounded-2xl p-5 border shadow-sm space-y-3 ${temaEscuro ? 'bg-[#15221E] border-white/10' : 'bg-white border-[#E2EAE5]'}`}>
-                  <h3 className="text-xs font-black uppercase tracking-wider text-[#8B1D2C] flex items-center gap-2">
-                    <Clock className="w-4 h-4" /> Próximos Jogos ({slideAtual.payload.modNome})
-                  </h3>
-                  <div className="space-y-2.5">
-                    {slideAtual.payload.proximos.map((p: PartidaEventoItem) => (
-                      <div key={p.id} className={`rounded-xl p-3 border flex items-center justify-between gap-2 ${temaEscuro ? 'bg-white/5 border-white/10' : 'bg-[#F7F9F8] border-[#E2EAE5]'}`}>
-                        <span className="px-2.5 py-1 rounded-lg bg-[#00A878] text-white text-xs font-black font-mono shrink-0">{p.horario}</span>
-                        <span className="text-sm font-black truncate flex-1 text-center">
-                          {p.escolaASigla || p.escolaANome} × {p.escolaBSigla || p.escolaBNome}
-                        </span>
-                      </div>
-                    ))}
+              {slideAtual.payload.proximos.length > 0 && (() => {
+                const todosPassadosCap = slideAtual.payload.proximos.every((p: PartidaEventoItem) => dataEventoJaPassou(p.dataEvento));
+                return (
+                  <div className={`rounded-2xl p-5 border shadow-sm space-y-3 ${temaEscuro ? 'bg-[#15221E] border-white/10' : 'bg-white border-[#E2EAE5]'}`}>
+                    <h3 className={`text-xs font-black uppercase tracking-wider flex items-center gap-2 ${todosPassadosCap ? 'text-amber-600' : 'text-[#8B1D2C]'}`}>
+                      <Clock className="w-4 h-4" /> {todosPassadosCap ? `Reveja o que aconteceu (${slideAtual.payload.modNome})` : `Próximos Jogos (${slideAtual.payload.modNome})`}
+                    </h3>
+                    <div className="space-y-2.5">
+                      {slideAtual.payload.proximos.map((p: PartidaEventoItem) => {
+                        const jaPassou = dataEventoJaPassou(p.dataEvento);
+                        return (
+                          <div key={p.id} className={`rounded-xl p-3 border flex items-center justify-between gap-3 ${temaEscuro ? 'bg-white/5 border-white/10' : 'bg-[#F7F9F8] border-[#E2EAE5]'}`}>
+                            <div className={`px-2.5 py-1 rounded-lg text-white text-center shrink-0 min-w-[78px] ${jaPassou ? 'bg-amber-600' : 'bg-[#00A878]'}`}>
+                              <span className="block text-xs font-black font-mono leading-none">{p.horario}</span>
+                              {p.dataEvento && (
+                                <span className="block text-[9px] font-bold opacity-90 mt-0.5">{formatarDataBR(p.dataEvento)}</span>
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1 text-center">
+                              <span className="text-sm font-black truncate block">
+                                {p.escolaASigla || p.escolaANome} × {p.escolaBSigla || p.escolaBNome}
+                              </span>
+                              <span className={`text-[10px] font-bold uppercase tracking-wider ${temaEscuro ? 'text-slate-300' : 'text-slate-500'}`}>
+                                {p.categoria} ({p.sexo === 'FEMININO' ? 'F' : 'M'})
+                              </span>
+                            </div>
+                            {jaPassou && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black uppercase shrink-0">
+                                Reveja o que aconteceu
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </div>
           </div>
         )}
@@ -1142,16 +1189,23 @@ export default function TelaoEventosPage() {
                     <span className="text-xs sm:text-sm font-black text-[#00A878] font-mono">
                       {item.horarioInicio} • {formatarDataBR(item.dataEvento)}
                     </span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase shrink-0 ${item.status === 'EM_ANDAMENTO'
-                        ? 'bg-rose-600 text-white'
-                        : item.status === 'CONCLUIDO'
-                          ? 'bg-[#00A878] text-white'
-                          : 'bg-amber-100 text-amber-900'
-                        }`}
-                    >
-                      {item.status === 'EM_ANDAMENTO' ? 'Agora' : item.status === 'CONCLUIDO' ? 'Concluído' : 'Previsto'}
-                    </span>
+                    {(() => {
+                      const cronPassou = item.status !== 'CONCLUIDO' && dataEventoJaPassou(item.dataEvento);
+                      return (
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase shrink-0 ${cronPassou
+                            ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                            : item.status === 'EM_ANDAMENTO'
+                              ? 'bg-rose-600 text-white'
+                              : item.status === 'CONCLUIDO'
+                                ? 'bg-[#00A878] text-white'
+                                : 'bg-amber-100 text-amber-900'
+                            }`}
+                        >
+                          {cronPassou ? 'Reveja o que aconteceu' : item.status === 'EM_ANDAMENTO' ? 'Agora' : item.status === 'CONCLUIDO' ? 'Concluído' : 'Previsto'}
+                        </span>
+                      );
+                    })()}
                   </div>
                   <h3 className="text-base sm:text-lg font-black leading-snug line-clamp-2">{item.titulo}</h3>
                   {(item.resumoResultado || item.descricao) && (
