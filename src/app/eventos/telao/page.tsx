@@ -198,19 +198,58 @@ export default function TelaoEventosPage() {
       });
     }
 
-    // Se não houver jogo ao vivo, mostra os próximos confrontos do dia
-    if (aoVivo.length === 0) {
-      const proximos = partidasFiltradas.filter((p) => p.status === 'AGENDADO').slice(0, 4);
-      if (proximos.length > 0) {
-        proximos.forEach((p) => partidasJaExibidas.add(p.id));
-        lista.push({
-          id: 'proximos-jogos',
-          tag: proximos.length === 1 ? 'CONFRONTO EM DESTAQUE' : 'A SEGUIR EM QUADRA',
-          titulo: proximos.length === 1 ? proximos[0].modalidadeNome || 'Próximo Jogo' : 'Próximos Confrontos do Dia',
-          tipo: 'PROXIMOS',
-          payload: proximos,
-        });
-      }
+    // 2b. PRÓXIMOS CONFRONTOS ORGANIZADOS POR MODALIDADE (título em destaque + jogos/horários/categorias daquela modalidade)
+    const agendados = partidasFiltradas
+      .filter((p) => p.status === 'AGENDADO')
+      .slice()
+      .sort((a, b) => {
+        const cmpData = (a.dataEvento || '').localeCompare(b.dataEvento || '');
+        if (cmpData !== 0) return cmpData;
+        return (a.horario || '').localeCompare(b.horario || '');
+      });
+
+    if (agendados.length > 0) {
+      const porModalidade = new Map<string, { modCodigo: string; modNome: string; jogos: PartidaEventoItem[] }>();
+      agendados.forEach((p) => {
+        const key = normCod(p.modalidadeCodigo) || normCod(p.modalidadeNome) || 'geral';
+        const atual = porModalidade.get(key);
+        if (atual) {
+          atual.jogos.push(p);
+        } else {
+          porModalidade.set(key, {
+            modCodigo: p.modalidadeCodigo,
+            modNome: p.modalidadeNome || p.modalidadeCodigo || 'Modalidade',
+            jogos: [p],
+          });
+        }
+      });
+
+      const JOGOS_POR_SLIDE = 4;
+      Array.from(porModalidade.values()).forEach((grupoMod) => {
+        const totalPaginas = Math.ceil(grupoMod.jogos.length / JOGOS_POR_SLIDE);
+        for (let i = 0; i < grupoMod.jogos.length; i += JOGOS_POR_SLIDE) {
+          const fatia = grupoMod.jogos.slice(i, i + JOGOS_POR_SLIDE);
+          const pagina = Math.floor(i / JOGOS_POR_SLIDE) + 1;
+          fatia.forEach((p) => partidasJaExibidas.add(p.id));
+          lista.push({
+            id: `proximos-${normCod(grupoMod.modCodigo)}-${pagina}`,
+            tag: `MODALIDADE • ${grupoMod.modNome.toUpperCase()}`,
+            titulo:
+              totalPaginas > 1
+                ? `${grupoMod.modNome} — Jogos e Horários (${pagina}/${totalPaginas})`
+                : `${grupoMod.modNome} — Jogos e Horários`,
+            tipo: 'PROXIMOS',
+            payload: {
+              modNome: grupoMod.modNome,
+              modCodigo: grupoMod.modCodigo,
+              jogos: fatia,
+              pagina,
+              totalPaginas,
+              totalJogos: grupoMod.jogos.length,
+            },
+          });
+        }
+      });
     }
 
     // 3. CAPÍTULOS POR MODALIDADE (SEM REPETIR PARTIDAS ISOLADAS JÁ MOSTRADAS ACIMA)
@@ -861,86 +900,94 @@ export default function TelaoEventosPage() {
           </div>
         )}
 
-        {/* SLIDE: PRÓXIMOS JOGOS (HERO GRANDIOSO QUANDO FOR 1 CONFRONTO, OU LISTA LIMPA ATÉ 4) */}
-        {slideAtual?.tipo === 'PROXIMOS' && (
-          slideAtual.payload.length === 1 ? (() => {
-            const p: PartidaEventoItem = slideAtual.payload[0];
-            return (
+        {/* SLIDE: PRÓXIMOS JOGOS POR MODALIDADE (TÍTULO DA MODALIDADE EM DESTAQUE + JOGOS/HORÁRIOS/CATEGORIAS) */}
+        {slideAtual?.tipo === 'PROXIMOS' && (() => {
+          const dados = slideAtual.payload as {
+            modNome: string;
+            modCodigo: string;
+            jogos: PartidaEventoItem[];
+            pagina: number;
+            totalPaginas: number;
+            totalJogos: number;
+          };
+          return (
+            <div className="w-full max-w-5xl max-h-full flex flex-col gap-4 overflow-hidden">
+              {/* Título em Destaque da Modalidade */}
               <div
-                className={`w-full max-w-5xl rounded-3xl p-8 sm:p-12 border-t-8 border-t-[#00A878] border shadow-xl flex flex-col items-center text-center gap-6 ${
-                  temaEscuro ? 'bg-[#15221E] border-white/10' : 'bg-white border-[#E2EAE5]'
+                className={`rounded-2xl px-6 py-4 border-l-8 border-l-[#C1121F] border shadow-md flex items-center justify-between gap-4 shrink-0 ${
+                  temaEscuro
+                    ? 'bg-gradient-to-r from-[#132A22] via-[#15221E] to-[#1A1618] border-white/10'
+                    : 'bg-gradient-to-r from-[#0B6B3A] via-[#087A5B] to-[#0B4F35] border-[#0B6B3A] text-white'
                 }`}
               >
-                <div className="flex items-center gap-3 flex-wrap justify-center">
-                  <span className="px-4 py-1.5 rounded-full bg-[#8B1D2C] text-white text-xs sm:text-sm font-black uppercase tracking-wider">
-                    {p.modalidadeNome} • {p.grupo || FASES_LABEL[p.fase] || p.fase}
-                  </span>
-                  <span className="px-4 py-1.5 rounded-full bg-[#00A878] text-white text-sm sm:text-base font-black font-mono flex items-center gap-1.5">
-                    <Clock className="w-4 h-4" /> {formatarDataBR(p.dataEvento)} às {p.horario}
-                  </span>
-                </div>
-
-                <div className="w-full grid grid-cols-1 md:grid-cols-7 items-center gap-4 py-4">
-                  <div className="md:col-span-3 space-y-1">
-                    <p className="text-3xl sm:text-5xl font-black tracking-tight text-[#087A5B]">
-                      {p.escolaASigla || p.escolaANome}
-                    </p>
-                    {p.escolaASigla && p.escolaANome !== p.escolaASigla && (
-                      <p className={`text-xs sm:text-sm font-bold ${temaEscuro ? 'text-slate-300' : 'text-slate-500'}`}>
-                        {p.escolaANome}
-                      </p>
-                    )}
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+                    <Trophy className="w-6 h-6 text-amber-300" />
                   </div>
-
-                  <div className="md:col-span-1 flex items-center justify-center">
-                    <span className="w-16 h-16 rounded-2xl bg-[#8B1D2C]/10 border-2 border-[#8B1D2C]/30 text-[#8B1D2C] text-3xl font-black flex items-center justify-center">
-                      ×
+                  <div className="min-w-0">
+                    <span className="block text-[11px] font-black uppercase tracking-widest text-amber-300">
+                      Programação da Modalidade
                     </span>
-                  </div>
-
-                  <div className="md:col-span-3 space-y-1">
-                    <p className="text-3xl sm:text-5xl font-black tracking-tight text-[#8B1D2C]">
-                      {p.escolaBSigla || p.escolaBNome}
-                    </p>
-                    {p.escolaBSigla && p.escolaBNome !== p.escolaBSigla && (
-                      <p className={`text-xs sm:text-sm font-bold ${temaEscuro ? 'text-slate-300' : 'text-slate-500'}`}>
-                        {p.escolaBNome}
-                      </p>
-                    )}
+                    <h2 className="text-2xl sm:text-4xl font-black uppercase tracking-tight truncate text-white leading-none mt-0.5">
+                      {dados.modNome}
+                    </h2>
                   </div>
                 </div>
-
-                <div className={`px-5 py-2.5 rounded-2xl text-sm sm:text-base font-bold flex items-center gap-2 ${temaEscuro ? 'bg-white/5 text-slate-200' : 'bg-[#F7F9F8] text-slate-600'}`}>
-                  <MapPin className="w-5 h-5 text-[#00A878]" />
-                  <span>{p.local || 'Quadra Oficial'}</span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="px-3.5 py-1.5 rounded-xl bg-white/15 border border-white/20 text-white text-xs sm:text-sm font-black uppercase tracking-wider">
+                    {dados.totalJogos} {dados.totalJogos === 1 ? 'Jogo' : 'Jogos'}
+                  </span>
+                  {dados.totalPaginas > 1 && (
+                    <span className="px-3 py-1.5 rounded-xl bg-[#C1121F] text-white text-xs sm:text-sm font-black font-mono">
+                      {dados.pagina}/{dados.totalPaginas}
+                    </span>
+                  )}
                 </div>
               </div>
-            );
-          })() : (
-            <div className="w-full max-w-5xl max-h-full space-y-3.5 overflow-hidden">
-              {slideAtual.payload.map((p: PartidaEventoItem) => (
-                <div key={p.id} className={`rounded-2xl px-6 py-4 border-l-8 border-l-[#00A878] border shadow-sm flex flex-col md:flex-row items-center justify-between gap-3 ${temaEscuro ? 'bg-[#15221E] border-white/10' : 'bg-white border-[#E2EAE5]'}`}>
-                  <div className="flex items-center gap-4 min-w-0">
-                    <div className="px-3.5 py-1.5 rounded-xl bg-[#00A878] text-white text-xl font-black font-mono shrink-0">
-                      {p.horario}
+
+              {/* Lista de Jogos da Modalidade com Horário e Categoria */}
+              <div className="space-y-3 overflow-hidden">
+                {dados.jogos.map((p: PartidaEventoItem) => (
+                  <div
+                    key={p.id}
+                    className={`rounded-2xl px-5 sm:px-6 py-3.5 border-l-8 border-l-[#00A878] border shadow-sm flex flex-col md:flex-row items-center justify-between gap-3 ${
+                      temaEscuro ? 'bg-[#15221E] border-white/10' : 'bg-white border-[#E2EAE5]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-4 min-w-0 w-full md:w-auto">
+                      <div className="px-3.5 py-2 rounded-xl bg-[#00A878] text-white text-center shrink-0 min-w-[84px]">
+                        <span className="block text-xl font-black font-mono leading-none">{p.horario}</span>
+                        {p.dataEvento && (
+                          <span className="block text-[10px] font-bold opacity-90 mt-0.5">
+                            {formatarDataBR(p.dataEvento)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2.5 py-0.5 rounded-md bg-[#8B1D2C]/10 text-[#8B1D2C] dark:bg-rose-500/20 dark:text-rose-300 text-xs font-black uppercase tracking-wider">
+                            {p.categoria} ({p.sexo === 'FEMININO' ? 'Fem' : 'Masc'})
+                          </span>
+                          <span className={`text-xs font-black uppercase tracking-wider ${temaEscuro ? 'text-amber-300' : 'text-[#8B1D2C]'}`}>
+                            • {p.grupo || FASES_LABEL[p.fase] || p.fase}
+                          </span>
+                        </div>
+                        <h3 className="text-xl sm:text-2xl font-black mt-1 truncate">
+                          {p.escolaASigla || p.escolaANome}{' '}
+                          <span className="text-[#00A878] mx-2">×</span>{' '}
+                          {p.escolaBSigla || p.escolaBNome}
+                        </h3>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <span className="text-xs font-black uppercase text-[#8B1D2C] tracking-wider block truncate">
-                        {p.modalidadeNome} • {p.categoria} ({p.sexo === 'FEMININO' ? 'Fem' : 'Masc'}) • {p.grupo || FASES_LABEL[p.fase] || p.fase}
-                      </span>
-                      <h3 className="text-xl sm:text-2xl font-black mt-0.5 truncate">
-                        {p.escolaASigla || p.escolaANome} <span className="text-[#00A878] mx-2">×</span> {p.escolaBSigla || p.escolaBNome}
-                      </h3>
+                    <div className={`text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 ${temaEscuro ? 'text-slate-300' : 'text-slate-500'}`}>
+                      <MapPin className="w-4 h-4 text-[#00A878]" /> {p.local || 'Quadra Oficial'}
                     </div>
                   </div>
-                  <div className={`text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 ${temaEscuro ? 'text-slate-300' : 'text-slate-500'}`}>
-                    <MapPin className="w-4 h-4 text-[#00A878]" /> {p.local || 'Quadra Oficial'}
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          )
-        )}
+          );
+        })()}
 
         {/* SLIDE: CAPÍTULO POR MODALIDADE (CARDS DE GRUPO À ESQUERDA + JOGOS DA MODALIDADE À DIREITA) */}
         {slideAtual?.tipo === 'CAPITULO_MODALIDADE' && (
