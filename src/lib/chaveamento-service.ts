@@ -245,26 +245,49 @@ export interface PartidaGeradaPayload {
   observacao?: string | null;
 }
 
-// --- Atletismo (CBAt) ---
+// --- Atletismo (Olímpico em Raias / CBAt) ---
 export interface RaiaAtletismo {
   raia: number;
   atletaId: string;
   atletaNome: string;
   escolaId: string;
+  escolaNome?: string;
   escolaSigla: string;
   marca: string; // ex: "12.45s" ou "4.20m"
   posicao?: number | null;
+  classificado?: boolean;
+  tipoClassificacao?: 'Q' | 'q' | null;
 }
 
 export interface SerieAtletismo {
   numero: number;
-  nome: string; // "Série 1"
+  nome: string; // "Bateria 1" | "Final Direta (Bateria Única)"
+  fase?: string;
+  vagasDiretas?: number;
   raias: RaiaAtletismo[];
+}
+
+export interface FaseAtletismo {
+  numero: number;
+  nome: string; // "Eliminatórias" | "Quartas de Final" | "Semifinal" | "Final" | "Final Direta"
+  tipo: 'ELIMINATORIA' | 'FINAL';
+  maxRaias: number;
+  vagasPorTempo?: number;
+  series: SerieAtletismo[];
 }
 
 export interface ProvaAtletismoBalizamento {
   prova: string;
-  series: SerieAtletismo[];
+  provaEmRaias?: boolean;
+  maxRaias?: number;
+  series: SerieAtletismo[]; // Fase ativa/atual para retrocompatibilidade
+  fases?: FaseAtletismo[];
+  finalizada?: boolean;
+  podio?: {
+    ouro?: RaiaAtletismo | null;
+    prata?: RaiaAtletismo | null;
+    bronze?: RaiaAtletismo | null;
+  } | null;
 }
 
 // --- Xadrez (FIDE / CBX - Suíço ou Berger) ---
@@ -316,7 +339,7 @@ export function recomendarFormatoOficial(
   if (norm === 'atletismo') {
     return {
       formato: 'BALIZAMENTO_ATLETISMO',
-      descricao: 'Balizamento oficial CBAt por prova, dividido em séries de até 8 raias.',
+      descricao: 'Mata-mata olímpico por prova em baterias de até 5 raias (3 classificam por bateria / proporcional).',
     };
   }
   if (norm === 'xadrez') {
@@ -436,7 +459,7 @@ export function auditarCategoriaParaChaveamento(params: {
       participantes.push({
         id: atl.id,
         nome: atl.nomeCompleto,
-        sigla: `${atl.nomeCompleto.split(' ').slice(0, 2).join(' ')} (${escSigla})`,
+        sigla: `${atl.nomeCompleto} (${escSigla})`,
         escolaId: atl.escolaId,
         escolaNome: escNome,
         escolaSigla: escSigla,
@@ -1357,15 +1380,198 @@ export function calcularAtualizacoesAvancoMataMata(
 }
 
 // ============================================================
-// 6. ATLETISMO (CBAt) — BALIZAMENTO EM SÉRIES E RAIAS
+// 6. ATLETISMO (OLÍMPICO EM RAIAS — 5 RAIAS / PASSAM 3 PROPORCIONAL)
 // ============================================================
+
+const ORDEM_RAIAS_OLIMPICA_5 = [3, 2, 4, 1, 5];
+
+export function isProvaEmRaiasAtletismo(prova: string): boolean {
+  const norm = (prova || '').toLowerCase().trim();
+  if (!norm) return true;
+  if (norm.includes('salto') || norm.includes('1000m') || norm.includes('1.000')) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Calcula quantos atletas avançam diretamente de uma bateria de forma proporcional
+ * à regra base (em 5 raias, passam 3 => 60%).
+ * 5 -> 3 | 4 -> 2 | 3 -> 2 | 2 -> 1 | 1 -> 1
+ */
+export function calcularVagasProporcionaisAtletismo(
+  qtdNaBateria: number,
+  maxRaias = 5,
+  vagasBase = 3
+): number {
+  if (qtdNaBateria <= 1) return qtdNaBateria;
+  const calc = Math.round((qtdNaBateria * vagasBase) / Math.max(1, maxRaias));
+  return Math.max(1, Math.min(qtdNaBateria - 1 >= 1 ? qtdNaBateria : 1, calc));
+}
+
+/**
+ * Converte marca/tempo de texto para número ordenável.
+ * Ex: "12.45s", "12,45", "1:05.30" -> segundos; "4.85m" -> metros.
+ */
+export function parseMarcaAtletismo(marca?: string | null): number | null {
+  if (!marca) return null;
+  const clean = marca.trim().replace(',', '.').replace(/[^\d:.]/g, '');
+  if (!clean) return null;
+
+  if (clean.includes(':')) {
+    const parts = clean.split(':').map((p) => Number(p));
+    if (parts.some((n) => isNaN(n))) return null;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  }
+
+  const num = Number(clean);
+  return isNaN(num) || num <= 0 ? null : num;
+}
+
+function distribuirEmBateriasAtletismo(
+  atletas: Array<{
+    atletaId: string;
+    atletaNome: string;
+    escolaId: string;
+    escolaNome?: string;
+    escolaSigla: string;
+  }>,
+  maxRaias: number,
+  provaEmRaias: boolean,
+  ordenacaoOlimpica = false
+): Array<
+  Array<{
+    raia: number;
+    atletaId: string;
+    atletaNome: string;
+    escolaId: string;
+    escolaNome?: string;
+    escolaSigla: string;
+  }>
+> {
+  if (!provaEmRaias || atletas.length <= maxRaias) {
+    const raias = atletas.map((atl, idx) => ({
+      raia: ordenacaoOlimpica && provaEmRaias && atletas.length <= 5
+        ? ORDEM_RAIAS_OLIMPICA_5[idx] || idx + 1
+        : idx + 1,
+      ...atl,
+    }));
+    if (ordenacaoOlimpica && provaEmRaias) {
+      raias.sort((a, b) => a.raia - b.raia);
+    }
+    return [raias];
+  }
+
+  const numBaterias = Math.max(1, Math.ceil(atletas.length / maxRaias));
+  const buckets: typeof atletas[] = Array.from({ length: numBaterias }, () => []);
+
+  // Distribui balanceado tentando separar atletas da mesma escola em baterias diferentes
+  for (const atl of atletas) {
+    const idxOrdenados = buckets
+      .map((b, idx) => ({
+        idx,
+        tam: b.length,
+        temEscola: b.some((x) => x.escolaId === atl.escolaId) ? 1 : 0,
+      }))
+      .sort((a, b) => (a.tam !== b.tam ? a.tam - b.tam : a.temEscola - b.temEscola || a.idx - b.idx));
+    buckets[idxOrdenados[0].idx].push(atl);
+  }
+
+  return buckets.map((bucket) =>
+    bucket.map((atl, rIdx) => ({
+      raia: rIdx + 1,
+      ...atl,
+    }))
+  );
+}
+
+function construirFaseAtletismo(params: {
+  numeroFase: number;
+  atletas: Array<{
+    atletaId: string;
+    atletaNome: string;
+    escolaId: string;
+    escolaNome?: string;
+    escolaSigla: string;
+  }>;
+  maxRaias: number;
+  provaEmRaias: boolean;
+  ordenacaoOlimpica?: boolean;
+  nomeFaseExplicito?: string;
+}): FaseAtletismo {
+  const { numeroFase, atletas, maxRaias, provaEmRaias, ordenacaoOlimpica = false, nomeFaseExplicito } = params;
+  const buckets = distribuirEmBateriasAtletismo(atletas, maxRaias, provaEmRaias, ordenacaoOlimpica);
+  const numBaterias = buckets.length;
+
+  if (numBaterias === 1 || !provaEmRaias) {
+    const nomeFase = nomeFaseExplicito || (numeroFase === 1 ? 'Final Direta' : 'Final');
+    return {
+      numero: numeroFase,
+      nome: nomeFase,
+      tipo: 'FINAL',
+      maxRaias,
+      vagasPorTempo: 0,
+      series: [
+        {
+          numero: 1,
+          nome: nomeFase === 'Final Direta' ? 'Final Direta (Bateria Única)' : 'Final (Disputa de Medalhas)',
+          fase: nomeFase,
+          vagasDiretas: Math.min(3, buckets[0]?.length || 0),
+          raias: (buckets[0] || []).map((r) => ({
+            ...r,
+            marca: '',
+            posicao: null,
+            classificado: false,
+            tipoClassificacao: null,
+          })),
+        },
+      ],
+    };
+  }
+
+  // Se houver 2 baterias (6 a 10 atletas), é a Semifinal que alimenta a Final de 5 raias:
+  // passam 2 diretos por bateria (4Q) + 1 melhor marca/tempo geral (1q) = 5 na Final.
+  // Se houver 3+ baterias, aplica a regra proporcional direta (5->3, 4->2, 3->2, 2->1).
+  const isSemifinal = numBaterias === 2;
+  const nomeFase = nomeFaseExplicito || (isSemifinal ? 'Semifinal' : numeroFase === 1 ? 'Eliminatórias' : `Eliminatória ${numeroFase}`);
+  const vagasPorTempo = isSemifinal ? Math.max(0, maxRaias - numBaterias * 2) : 0;
+
+  const series: SerieAtletismo[] = buckets.map((bucket, sIdx) => {
+    const vagasDiretas = isSemifinal
+      ? Math.min(2, Math.max(1, bucket.length - 1 >= 1 ? 2 : 1))
+      : calcularVagasProporcionaisAtletismo(bucket.length, maxRaias, 3);
+    return {
+      numero: sIdx + 1,
+      nome: `Bateria ${sIdx + 1}`,
+      fase: nomeFase,
+      vagasDiretas,
+      raias: bucket.map((r) => ({
+        ...r,
+        marca: '',
+        posicao: null,
+        classificado: false,
+        tipoClassificacao: null,
+      })),
+    };
+  });
+
+  return {
+    numero: numeroFase,
+    nome: nomeFase,
+    tipo: 'ELIMINATORIA',
+    maxRaias,
+    vagasPorTempo,
+    series,
+  };
+}
 
 export function gerarBalizamentoAtletismo(params: {
   participantes: ParticipanteChaveamento[];
   seed: string;
   maxRaiasPorSerie?: number;
 }): ProvaAtletismoBalizamento[] {
-  const maxRaias = params.maxRaiasPorSerie || 8;
+  const maxRaias = params.maxRaiasPorSerie || 5;
   const porProva = new Map<string, ParticipanteChaveamento[]>();
 
   for (const p of params.participantes) {
@@ -1380,40 +1586,219 @@ export function gerarBalizamentoAtletismo(params: {
   const provasOrdenadas = Array.from(porProva.keys()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
   for (const prova of provasOrdenadas) {
-    const inscritos = embaralharComSeed(porProva.get(prova)!, `${params.seed}__${prova}`);
-    const numSeries = Math.max(1, Math.ceil(inscritos.length / maxRaias));
-    const seriesBuckets: ParticipanteChaveamento[][] = Array.from({ length: numSeries }, () => []);
-
-    // Distribui balanceado tentando separar atletas da mesma escola em séries diferentes
-    for (const atl of inscritos) {
-      const idxOrdenados = seriesBuckets
-        .map((b, idx) => ({
-          idx,
-          tam: b.length,
-          temEscola: b.some((x) => x.escolaId === atl.escolaId) ? 1 : 0,
-        }))
-        .sort((a, b) => (a.tam !== b.tam ? a.tam - b.tam : a.temEscola - b.temEscola));
-      seriesBuckets[idxOrdenados[0].idx].push(atl);
-    }
-
-    const series: SerieAtletismo[] = seriesBuckets.map((bucket, sIdx) => ({
-      numero: sIdx + 1,
-      nome: numSeries === 1 ? 'Final Direta (Série Única)' : `Série ${sIdx + 1}`,
-      raias: bucket.map((atl, rIdx) => ({
-        raia: rIdx + 1,
-        atletaId: atl.id,
-        atletaNome: atl.nome,
-        escolaId: atl.escolaId,
-        escolaSigla: atl.escolaSigla,
-        marca: '',
-        posicao: null,
-      })),
+    const provaEmRaias = isProvaEmRaiasAtletismo(prova);
+    const inscritos = embaralharComSeed(porProva.get(prova)!, `${params.seed}__${prova}`).map((atl) => ({
+      atletaId: atl.id,
+      atletaNome: atl.nome,
+      escolaId: atl.escolaId,
+      escolaNome: atl.escolaNome,
+      escolaSigla: atl.escolaSigla,
     }));
 
-    resultado.push({ prova, series });
+    const faseInicial = construirFaseAtletismo({
+      numeroFase: 1,
+      atletas: inscritos,
+      maxRaias,
+      provaEmRaias,
+    });
+
+    resultado.push({
+      prova,
+      provaEmRaias,
+      maxRaias,
+      series: faseInicial.series,
+      fases: [faseInicial],
+      finalizada: false,
+      podio: null,
+    });
   }
 
   return resultado;
+}
+
+function ordenarRaiasDesempenho(raias: RaiaAtletismo[], prova: string): RaiaAtletismo[] {
+  const isSalto = (prova || '').toLowerCase().includes('salto');
+  return [...raias].sort((a, b) => {
+    const pA = a.posicao && a.posicao > 0 ? a.posicao : Number.MAX_SAFE_INTEGER;
+    const pB = b.posicao && b.posicao > 0 ? b.posicao : Number.MAX_SAFE_INTEGER;
+    if (pA !== pB) return pA - pB;
+
+    const mA = parseMarcaAtletismo(a.marca);
+    const mB = parseMarcaAtletismo(b.marca);
+    if (mA !== null && mB !== null && mA !== mB) {
+      return isSalto ? mB - mA : mA - mB;
+    }
+    if (mA !== null && mB === null) return -1;
+    if (mA === null && mB !== null) return 1;
+    return a.raia - b.raia;
+  });
+}
+
+/**
+ * Avança uma prova de Atletismo para a próxima fase olímpica (Semifinal ou Final)
+ * a partir das posições e marcas lançadas nas baterias da fase atual.
+ */
+export function avancarFaseAtletismo(
+  provaObj: ProvaAtletismoBalizamento
+): { provaAtualizada: ProvaAtletismoBalizamento; mensagem: string } {
+  const maxRaias = provaObj.maxRaias || 5;
+  const provaEmRaias = provaObj.provaEmRaias ?? isProvaEmRaiasAtletismo(provaObj.prova);
+  const fasesExistentes: FaseAtletismo[] =
+    provaObj.fases && provaObj.fases.length > 0
+      ? provaObj.fases
+      : [
+          {
+            numero: 1,
+            nome: provaObj.series.length <= 1 ? 'Final Direta' : 'Eliminatórias',
+            tipo: provaObj.series.length <= 1 ? 'FINAL' : 'ELIMINATORIA',
+            maxRaias,
+            vagasPorTempo: 0,
+            series: provaObj.series,
+          },
+        ];
+
+  const faseAtual = fasesExistentes[fasesExistentes.length - 1];
+  if (faseAtual.tipo === 'FINAL') {
+    throw new Error(`A prova "${provaObj.prova}" já está na fase Final.`);
+  }
+
+  const classificadosDiretos: RaiaAtletismo[] = [];
+  const naoDiretos: RaiaAtletismo[] = [];
+  const seriesAtualizadas: SerieAtletismo[] = [];
+
+  for (const serie of faseAtual.series) {
+    const temAlgumResultado = serie.raias.some(
+      (r) => (r.posicao !== null && r.posicao !== undefined && r.posicao > 0) || Boolean(r.marca?.trim())
+    );
+    if (!temAlgumResultado) {
+      throw new Error(`Lance a Posição ou Marca de pelo menos uma raia na ${serie.nome} (${provaObj.prova}) antes de avançar.`);
+    }
+
+    const vagas = serie.vagasDiretas ?? calcularVagasProporcionaisAtletismo(serie.raias.length, maxRaias, 3);
+    const ordenadas = ordenarRaiasDesempenho(serie.raias, provaObj.prova);
+    const diretosIds = new Set(ordenadas.slice(0, vagas).map((r) => r.atletaId));
+
+    const novasRaias = serie.raias.map((r) => {
+      const ehDireto = diretosIds.has(r.atletaId);
+      return {
+        ...r,
+        classificado: ehDireto,
+        tipoClassificacao: ehDireto ? ('Q' as const) : null,
+      };
+    });
+
+    for (const r of ordenadas) {
+      if (diretosIds.has(r.atletaId)) {
+        classificadosDiretos.push(r);
+      } else {
+        naoDiretos.push(r);
+      }
+    }
+
+    seriesAtualizadas.push({
+      ...serie,
+      vagasDiretas: vagas,
+      raias: novasRaias,
+    });
+  }
+
+  // Vagas por tempo/marca (q) quando em Semifinal (ex: 4Q + 1q = 5 na Final)
+  const vagasTempo = faseAtual.vagasPorTempo ?? 0;
+  const classificadosTempo: RaiaAtletismo[] = [];
+  if (vagasTempo > 0 && naoDiretos.length > 0) {
+    const isSalto = (provaObj.prova || '').toLowerCase().includes('salto');
+    const candidatosTempo = [...naoDiretos].sort((a, b) => {
+      const mA = parseMarcaAtletismo(a.marca);
+      const mB = parseMarcaAtletismo(b.marca);
+      if (mA !== null && mB !== null && mA !== mB) {
+        return isSalto ? mB - mA : mA - mB;
+      }
+      if (mA !== null && mB === null) return -1;
+      if (mA === null && mB !== null) return 1;
+      const pA = a.posicao && a.posicao > 0 ? a.posicao : Number.MAX_SAFE_INTEGER;
+      const pB = b.posicao && b.posicao > 0 ? b.posicao : Number.MAX_SAFE_INTEGER;
+      return pA - pB;
+    });
+
+    const escolhidos = candidatosTempo.slice(0, vagasTempo);
+    const idsTempo = new Set(escolhidos.map((r) => r.atletaId));
+    classificadosTempo.push(...escolhidos);
+
+    for (const s of seriesAtualizadas) {
+      s.raias = s.raias.map((r) =>
+        idsTempo.has(r.atletaId) ? { ...r, classificado: true, tipoClassificacao: 'q' as const } : r
+      );
+    }
+  }
+
+  const faseAtualMarcada: FaseAtletismo = {
+    ...faseAtual,
+    series: seriesAtualizadas,
+  };
+
+  // Ordena classificados do melhor para o pior para distribuir nas raias centrais na Final
+  const todosClassificados = [...classificadosDiretos, ...classificadosTempo].sort((a, b) => {
+    const pA = a.posicao && a.posicao > 0 ? a.posicao : 99;
+    const pB = b.posicao && b.posicao > 0 ? b.posicao : 99;
+    if (pA !== pB) return pA - pB;
+    const mA = parseMarcaAtletismo(a.marca);
+    const mB = parseMarcaAtletismo(b.marca);
+    if (mA !== null && mB !== null && mA !== mB) return mA - mB;
+    return a.atletaNome.localeCompare(b.atletaNome, 'pt-BR');
+  });
+
+  const proximaFase = construirFaseAtletismo({
+    numeroFase: faseAtual.numero + 1,
+    atletas: todosClassificados.map((r) => ({
+      atletaId: r.atletaId,
+      atletaNome: r.atletaNome,
+      escolaId: r.escolaId,
+      escolaNome: r.escolaNome,
+      escolaSigla: r.escolaSigla,
+    })),
+    maxRaias,
+    provaEmRaias,
+    ordenacaoOlimpica: todosClassificados.length <= maxRaias,
+    nomeFaseExplicito: todosClassificados.length <= maxRaias ? 'Final' : undefined,
+  });
+
+  const novasFases = [...fasesExistentes.slice(0, -1), faseAtualMarcada, proximaFase];
+
+  return {
+    provaAtualizada: {
+      ...provaObj,
+      provaEmRaias,
+      maxRaias,
+      fases: novasFases,
+      series: proximaFase.series,
+    },
+    mensagem: `${todosClassificados.length} atleta(s) classificado(s) para ${proximaFase.nome}.`,
+  };
+}
+
+export function calcularPodioAtletismoProva(
+  provaObj: ProvaAtletismoBalizamento
+): { ouro?: RaiaAtletismo; prata?: RaiaAtletismo; bronze?: RaiaAtletismo } | null {
+  const fases = provaObj.fases && provaObj.fases.length > 0 ? provaObj.fases : null;
+  const serieAlvo = fases
+    ? fases[fases.length - 1].series[0]
+    : provaObj.series.length === 1
+    ? provaObj.series[0]
+    : null;
+
+  if (!serieAlvo) return null;
+
+  const comResultado = serieAlvo.raias.filter(
+    (r) => (r.posicao !== null && r.posicao !== undefined && r.posicao > 0) || Boolean(r.marca?.trim())
+  );
+  if (comResultado.length === 0) return null;
+
+  const ordenadas = ordenarRaiasDesempenho(comResultado, provaObj.prova);
+  return {
+    ouro: ordenadas[0],
+    prata: ordenadas[1],
+    bronze: ordenadas[2],
+  };
 }
 
 // ============================================================

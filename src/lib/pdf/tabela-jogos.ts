@@ -1,6 +1,7 @@
 import { ChaveamentoEventoItem, PartidaEventoItem } from '@/types/eventos';
 import {
   EstruturaXadrez,
+  FaseAtletismo,
   GrupoChaveamento,
   ProvaAtletismoBalizamento,
   calcularClassificacaoXadrez,
@@ -14,7 +15,7 @@ const FORMATO_LABEL: Record<string, string> = {
   MATA_MATA: 'Eliminatória Simples / Mata-Mata Direto (CBDE)',
   BERGER_UNICO: 'Grupo Único — Tabela de Berger (Todos contra Todos)',
   FINAL_DIRETA: 'Final Direta (2 participantes)',
-  BALIZAMENTO_ATLETISMO: 'Balizamento Oficial em Séries e Raias (CBAt)',
+  BALIZAMENTO_ATLETISMO: 'Mata-Mata Olímpico em Raias — 5 atletas por bateria (CBAt/JEGDS)',
   SUICO_XADREZ: 'Torneio de Xadrez — Sistema Suíço / Berger (FIDE/CBX)',
   GRUPOS_TENIS_MESA: 'Tênis de Mesa — Grupos + Mata-Mata (CBTM/ITTF)',
 };
@@ -84,7 +85,7 @@ export function gerarPdfChaveamentoOficial(
     estrutura = null;
   }
 
-  // ---- MODO 1: ATLETISMO (BALIZAMENTO POR PROVA / SÉRIE / RAIA) ----
+  // ---- MODO 1: ATLETISMO (BALIZAMENTO OLÍMPICO POR PROVA / FASE / BATERIA / RAIA) ----
   if (chaveamento.formato === 'BALIZAMENTO_ATLETISMO' && Array.isArray(estrutura?.provas)) {
     const provas: ProvaAtletismoBalizamento[] = estrutura.provas;
     for (const pr of provas) {
@@ -98,39 +99,77 @@ export function gerarPdfChaveamentoOficial(
       doc.text(`PROVA: ${pr.prova.toUpperCase()}`, margin + 3, y + 5);
       y += 9;
 
-      for (const serie of pr.series) {
-        ensureSpace(16);
+      const fases: FaseAtletismo[] =
+        Array.isArray(pr.fases) && pr.fases.length > 0
+          ? pr.fases
+          : [
+              {
+                numero: 1,
+                nome: pr.series.length <= 1 ? 'Final Direta' : 'Eliminatórias',
+                tipo: pr.series.length <= 1 ? 'FINAL' : 'ELIMINATORIA',
+                maxRaias: pr.maxRaias || 5,
+                vagasPorTempo: 0,
+                series: pr.series,
+              },
+            ];
+
+      for (const fase of fases) {
+        ensureSpace(14);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8);
-        doc.setTextColor(51, 65, 85);
-        doc.text(serie.nome, margin, y + 4);
+        doc.setFontSize(8.5);
+        doc.setTextColor(11, 79, 53);
+        const regraFase =
+          fase.tipo === 'ELIMINATORIA'
+            ? fase.vagasPorTempo && fase.vagasPorTempo > 0
+              ? ` (Passam por colocação + ${fase.vagasPorTempo} por melhor marca)`
+              : ' (Regra proporcional: 5 raias, passam 3)'
+            : '';
+        doc.text(`${fase.numero}ª FASE: ${fase.nome.toUpperCase()}${regraFase}`, margin, y + 4);
         y += 6;
 
-        // Cabeçalho da tabela de raias
-        doc.setFillColor(241, 245, 249);
-        doc.rect(margin, y, pageWidth - margin * 2, 6, 'F');
-        doc.setFontSize(7.5);
-        doc.setTextColor(30, 41, 59);
-        doc.text('RAIA', margin + 2, y + 4.2);
-        doc.text('ATLETA', margin + 16, y + 4.2);
-        doc.text('ESCOLA', margin + 98, y + 4.2);
-        doc.text('MARCA / TEMPO', margin + 140, y + 4.2);
-        doc.text('POS.', margin + 170, y + 4.2);
-        y += 6;
-
-        doc.setFont('helvetica', 'normal');
-        for (const r of serie.raias) {
-          ensureSpace(7);
-          doc.setDrawColor(226, 232, 240);
-          doc.line(margin, y + 6, pageWidth - margin, y + 6);
-          doc.text(String(r.raia), margin + 4, y + 4.2);
-          doc.text(r.atletaNome.slice(0, 42), margin + 16, y + 4.2);
-          doc.text(r.escolaSigla.slice(0, 22), margin + 98, y + 4.2);
-          doc.text(r.marca || '__________', margin + 140, y + 4.2);
-          doc.text(r.posicao ? `${r.posicao}º` : '____', margin + 170, y + 4.2);
+        for (const serie of fase.series) {
+          ensureSpace(16);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8);
+          doc.setTextColor(51, 65, 85);
+          const subVagas =
+            fase.tipo === 'ELIMINATORIA' && serie.vagasDiretas
+              ? ` — Passam ${serie.vagasDiretas} direto(s)`
+              : '';
+          doc.text(`${serie.nome}${subVagas}`, margin, y + 4);
           y += 6;
+
+          // Cabeçalho da tabela de raias
+          doc.setFillColor(241, 245, 249);
+          doc.rect(margin, y, pageWidth - margin * 2, 6, 'F');
+          doc.setFontSize(7.5);
+          doc.setTextColor(30, 41, 59);
+          doc.text(pr.provaEmRaias === false ? 'ORD.' : 'RAIA', margin + 2, y + 4.2);
+          doc.text('ATLETA', margin + 15, y + 4.2);
+          doc.text('ESCOLA REPRESENTADA', margin + 88, y + 4.2);
+          doc.text('MARCA / TEMPO', margin + 138, y + 4.2);
+          doc.text('POS.', margin + 168, y + 4.2);
+          y += 6;
+
+          doc.setFont('helvetica', 'normal');
+          for (const r of serie.raias) {
+            ensureSpace(7);
+            doc.setDrawColor(226, 232, 240);
+            doc.line(margin, y + 6, pageWidth - margin, y + 6);
+            doc.text(String(r.raia), margin + 4, y + 4.2);
+            doc.text(r.atletaNome.slice(0, 38), margin + 15, y + 4.2);
+            doc.text((r.escolaNome || r.escolaSigla).slice(0, 26), margin + 88, y + 4.2);
+            doc.text(r.marca || '__________', margin + 138, y + 4.2);
+            const posTxt = r.posicao
+              ? `${r.posicao}º${r.classificado ? ` (${r.tipoClassificacao || 'Q'})` : ''}`
+              : r.classificado
+              ? `(${r.tipoClassificacao || 'Q'})`
+              : '____';
+            doc.text(posTxt, margin + 168, y + 4.2);
+            y += 6;
+          }
+          y += 4;
         }
-        y += 4;
       }
     }
   }
@@ -355,8 +394,8 @@ export function gerarPdfChaveamentoOficial(
         const placarStr = encerrado
           ? `${formatarPlacarComPenaltis(p.placarA, p.placarB, p.detalhesPlacar)}${p.status === 'WO' ? ' (W.O.)' : ''}`
           : p.status === 'AO_VIVO'
-          ? `${p.placarA} × ${p.placarB}`
-          : '___ × ___';
+            ? `${p.placarA} × ${p.placarB}`
+            : '___ × ___';
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(8.2);
@@ -370,10 +409,10 @@ export function gerarPdfChaveamentoOficial(
           p.status === 'ENCERRADO'
             ? 'Encerrado'
             : p.status === 'WO'
-            ? 'W.O.'
-            : p.status === 'AO_VIVO'
-            ? 'Ao Vivo'
-            : 'Agendado';
+              ? 'W.O.'
+              : p.status === 'AO_VIVO'
+                ? 'Ao Vivo'
+                : 'Agendado';
         doc.text(statusLabel, pageWidth - margin - 2, y + 9.4, { align: 'right' });
 
         y += rowH;
@@ -554,10 +593,10 @@ export function gerarPdfChaveamentoVisual(
       p.status === 'ENCERRADO'
         ? 'Encerrada'
         : p.status === 'WO'
-        ? 'W.O.'
-        : p.status === 'AO_VIVO'
-        ? 'Ao Vivo'
-        : 'Agendada';
+          ? 'W.O.'
+          : p.status === 'AO_VIVO'
+            ? 'Ao Vivo'
+            : 'Agendada';
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(
       p.status === 'AO_VIVO' ? 0 : encerrado ? 15 : 100,

@@ -30,12 +30,15 @@ import {
   gerarSeedAuditavel,
   gerarChaveamentoColetivoOuTenisMesa,
   gerarBalizamentoAtletismo,
+  avancarFaseAtletismo,
+  calcularPodioAtletismoProva,
   gerarTorneioXadrezInicial,
   gerarProximaRodadaSuica,
   calcularClassificacaoXadrez,
   normalizarCodigoModalidade,
   ParticipanteChaveamento,
   ProvaAtletismoBalizamento,
+  FaseAtletismo,
   EstruturaXadrez,
   FinalizacaoCampeonato,
 } from '@/lib/chaveamento-service';
@@ -103,6 +106,7 @@ export function PainelChaveamentoOficial({
   const [intervaloMinutos, setIntervaloMinutos] = useState(30);
   const [quadrasStr, setQuadrasStr] = useState('Quadra 01, Quadra 02');
   const [rodadasXadrez, setRodadasXadrez] = useState(5);
+  const [raiasAtletismo, setRaiasAtletismo] = useState(5);
   const [excluidosIds, setExcluidosIds] = useState<string[]>([]);
 
   const [salvando, setSalvando] = useState(false);
@@ -203,7 +207,7 @@ export function PainelChaveamentoOficial({
         provas: gerarBalizamentoAtletismo({
           participantes: participantesAtivos,
           seed: novaSeed,
-          maxRaiasPorSerie: 8,
+          maxRaiasPorSerie: Number(raiasAtletismo) || 5,
         }),
       };
     } else if (norm === 'xadrez' && modelo === 'SUICO_XADREZ') {
@@ -504,10 +508,11 @@ export function PainelChaveamentoOficial({
     }
   };
 
-  // Atletismo inline
+  // Atletismo inline (suporta fases olímpicas: Eliminatórias -> Semifinal -> Final)
   const handleAtualizarRaiaAtletismo = async (
     ch: ChaveamentoEventoItem,
     provaNome: string,
+    faseNumero: number,
     serieNum: number,
     raiaNum: number,
     campo: 'marca' | 'posicao',
@@ -515,31 +520,140 @@ export function PainelChaveamentoOficial({
   ) => {
     try {
       const est: { provas: ProvaAtletismoBalizamento[] } = JSON.parse(ch.estruturaJson || '{"provas":[]}');
-      const novasProvas = est.provas.map((pr) =>
-        pr.prova === provaNome
-          ? {
-              ...pr,
-              series: pr.series.map((s) =>
-                s.numero === serieNum
-                  ? {
-                      ...s,
-                      raias: s.raias.map((r) =>
-                        r.raia === raiaNum
-                          ? { ...r, [campo]: campo === 'posicao' ? (valor ? Number(valor) : null) : valor }
-                          : r
-                      ),
-                    }
-                  : s
-              ),
-            }
-          : pr
-      );
+      const valorFinal = campo === 'posicao' ? (valor ? Number(valor) : null) : valor;
+
+      const atualizarSerieLista = (seriesList: ProvaAtletismoBalizamento['series']) =>
+        seriesList.map((s) =>
+          s.numero === serieNum
+            ? {
+                ...s,
+                raias: s.raias.map((r) =>
+                  r.raia === raiaNum ? { ...r, [campo]: valorFinal } : r
+                ),
+              }
+            : s
+        );
+
+      const novasProvas = est.provas.map((pr) => {
+        if (pr.prova !== provaNome) return pr;
+
+        const fasesAtualizadas: FaseAtletismo[] | undefined = Array.isArray(pr.fases)
+          ? pr.fases.map((f) =>
+              f.numero === faseNumero ? { ...f, series: atualizarSerieLista(f.series) } : f
+            )
+          : undefined;
+
+        const ultimaFaseNum = fasesAtualizadas ? fasesAtualizadas[fasesAtualizadas.length - 1]?.numero : 1;
+        const seriesAtivasAtualizadas =
+          fasesAtualizadas && faseNumero === ultimaFaseNum
+            ? fasesAtualizadas[fasesAtualizadas.length - 1].series
+            : !fasesAtualizadas
+            ? atualizarSerieLista(pr.series)
+            : pr.series;
+
+        return {
+          ...pr,
+          series: seriesAtivasAtualizadas,
+          ...(fasesAtualizadas ? { fases: fasesAtualizadas } : {}),
+        };
+      });
+
       await EventosApi.atualizar('chaveamento', ch.id, {
         estruturaJson: JSON.stringify({ provas: novasProvas }),
       });
       await onAtualizado();
     } catch (err: any) {
       alert(err.message || 'Erro ao salvar marca');
+    }
+  };
+
+  const handleAvancarFaseAtletismo = async (ch: ChaveamentoEventoItem, provaNome: string) => {
+    try {
+      const est: { provas: ProvaAtletismoBalizamento[] } = JSON.parse(ch.estruturaJson || '{"provas":[]}');
+      const alvo = est.provas.find((p) => p.prova === provaNome);
+      if (!alvo) return;
+
+      const { provaAtualizada, mensagem } = avancarFaseAtletismo(alvo);
+      const novasProvas = est.provas.map((p) => (p.prova === provaNome ? provaAtualizada : p));
+
+      setSalvando(true);
+      await EventosApi.atualizar('chaveamento', ch.id, {
+        estruturaJson: JSON.stringify({ provas: novasProvas }),
+      });
+      await onAtualizado();
+      alert(`${provaNome}: ${mensagem}`);
+    } catch (err: any) {
+      alert(err.message || 'Erro ao avançar fase do Atletismo');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const handleFinalizarProvaAtletismo = async (ch: ChaveamentoEventoItem, provaNome: string) => {
+    try {
+      const est: { provas: ProvaAtletismoBalizamento[] } = JSON.parse(ch.estruturaJson || '{"provas":[]}');
+      const alvo = est.provas.find((p) => p.prova === provaNome);
+      if (!alvo) return;
+
+      const podio = calcularPodioAtletismoProva(alvo);
+      if (!podio || !podio.ouro) {
+        alert(`Lance a Posição ou Marca dos finalistas da prova "${provaNome}" antes de finalizar o pódio.`);
+        return;
+      }
+
+      const fmtLinha = (emoji: string, pos: string, r?: typeof podio.ouro) =>
+        r ? `${emoji} ${pos}: ${r.atletaNome} (${r.escolaNome || r.escolaSigla})` : null;
+
+      const resumo = [
+        fmtLinha('🥇', '1º', podio.ouro),
+        fmtLinha('🥈', '2º', podio.prata),
+        fmtLinha('🥉', '3º', podio.bronze),
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      if (!confirm(`Confirmar pódio oficial de "${provaNome}" e lançar medalhas?\n\n${resumo}`)) {
+        return;
+      }
+
+      setSalvando(true);
+      const novasProvas = est.provas.map((p) =>
+        p.prova === provaNome ? { ...p, finalizada: true, podio } : p
+      );
+      const todasFinalizadas = novasProvas.every((p) => p.finalizada);
+
+      await EventosApi.atualizar('chaveamento', ch.id, {
+        ...(todasFinalizadas ? { status: 'FINALIZADO' } : {}),
+        estruturaJson: JSON.stringify({ ...est, provas: novasProvas }),
+      });
+
+      const medalhas: Array<{ item?: typeof podio.ouro; tipo: 'OURO' | 'PRATA' | 'BRONZE' }> = [
+        { item: podio.ouro, tipo: 'OURO' },
+        { item: podio.prata, tipo: 'PRATA' },
+        { item: podio.bronze, tipo: 'BRONZE' },
+      ];
+      for (const m of medalhas) {
+        if (!m.item) continue;
+        await EventosApi.criar('medalha', {
+          municipioId: municipioId || ch.municipioId,
+          escolaId: m.item.escolaId,
+          escolaNome: m.item.escolaNome || m.item.escolaSigla,
+          escolaSigla: m.item.escolaSigla,
+          modalidadeCodigo: ch.modalidadeCodigo,
+          modalidadeNome: ch.modalidadeNome,
+          categoria: ch.categoria,
+          sexo: ch.sexo,
+          prova: provaNome,
+          tipo: m.tipo,
+          atletaNome: m.item.atletaNome,
+        });
+      }
+
+      await onAtualizado();
+    } catch (err: any) {
+      alert(err.message || 'Erro ao finalizar pódio do Atletismo');
+    } finally {
+      setSalvando(false);
     }
   };
 
@@ -804,42 +918,187 @@ export function PainelChaveamentoOficial({
                     />
                   )}
 
-                {/* ATLETISMO */}
+                {/* ATLETISMO (OLÍMPICO EM RAIAS — 5 ATLETAS / PASSAM 3 PROPORCIONAL) */}
                 {expandido && ch.formato === 'BALIZAMENTO_ATLETISMO' && Array.isArray(estrutura?.provas) && (
-                  <div className="border-t border-slate-100 pt-4 space-y-3">
-                    {(estrutura.provas as ProvaAtletismoBalizamento[]).map((pr) => (
-                      <div key={pr.prova} className="bg-[#F4F6F8] rounded-xl p-4 space-y-2">
-                        <p className="text-xs font-black text-[#0F2540] uppercase">{pr.prova}</p>
-                        {pr.series.map((s) => (
-                          <div key={s.numero} className="space-y-1.5">
-                            <p className="text-[11px] font-semibold text-slate-500">{s.nome}</p>
-                            {s.raias.map((r) => (
-                              <div key={r.raia} className="grid grid-cols-12 gap-2 items-center bg-white px-3 py-2 rounded-lg text-xs">
-                                <span className="col-span-1 font-bold text-[#00A878]">R{r.raia}</span>
-                                <span className="col-span-5 font-semibold text-[#0F2540] truncate">{r.atletaNome}</span>
-                                <span className="col-span-2 text-slate-400 truncate">{r.escolaSigla}</span>
-                                <input
-                                  type="text"
-                                  defaultValue={r.marca}
-                                  placeholder="Marca"
-                                  onBlur={(e) => handleAtualizarRaiaAtletismo(ch, pr.prova, s.numero, r.raia, 'marca', e.target.value)}
-                                  className="col-span-2 px-2 py-1 rounded border border-slate-200 text-xs"
-                                />
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={20}
-                                  defaultValue={r.posicao ?? ''}
-                                  placeholder="Pos."
-                                  onBlur={(e) => handleAtualizarRaiaAtletismo(ch, pr.prova, s.numero, r.raia, 'posicao', e.target.value)}
-                                  className="col-span-2 px-2 py-1 rounded border border-slate-200 text-xs"
-                                />
+                  <div className="border-t border-slate-100 pt-4 space-y-4">
+                    {(estrutura.provas as ProvaAtletismoBalizamento[]).map((pr) => {
+                      const fases: FaseAtletismo[] =
+                        Array.isArray(pr.fases) && pr.fases.length > 0
+                          ? pr.fases
+                          : [
+                              {
+                                numero: 1,
+                                nome: pr.series.length <= 1 ? 'Final Direta' : 'Eliminatórias',
+                                tipo: pr.series.length <= 1 ? 'FINAL' : 'ELIMINATORIA',
+                                maxRaias: pr.maxRaias || 5,
+                                vagasPorTempo: 0,
+                                series: pr.series,
+                              },
+                            ];
+                      const faseAtual = fases[fases.length - 1];
+
+                      return (
+                        <div key={pr.prova} className="bg-[#F4F6F8] rounded-2xl p-4 space-y-3 border border-slate-200/70">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="text-xs font-black text-[#0F2540] uppercase tracking-wide">
+                                Prova: {pr.prova}
+                              </p>
+                              <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-slate-600">
+                                {pr.provaEmRaias === false ? 'Prova sem raias (Grupo Único)' : `Raias de até ${pr.maxRaias || 5} atletas`}
+                              </span>
+                              {pr.finalizada && (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-[#087A5B] text-[10px] font-black">
+                                  ✓ Pódio Lançado
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {faseAtual?.tipo === 'ELIMINATORIA' && (
+                                <button
+                                  type="button"
+                                  disabled={salvando}
+                                  onClick={() => handleAvancarFaseAtletismo(ch, pr.prova)}
+                                  className="px-3 py-1.5 rounded-xl bg-[#00A878] hover:bg-[#087A5B] text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                  <span>Avançar Classificados</span>
+                                </button>
+                              )}
+                              {faseAtual?.tipo === 'FINAL' && (
+                                <button
+                                  type="button"
+                                  disabled={salvando}
+                                  onClick={() => handleFinalizarProvaAtletismo(ch, pr.prova)}
+                                  className="px-3 py-1.5 rounded-xl bg-[#0F2540] hover:bg-[#17355A] text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                >
+                                  <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                                  <span>{pr.finalizada ? 'Atualizar Pódio' : 'Finalizar & Lançar Pódio'}</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {pr.finalizada && pr.podio && (
+                            <div className="bg-emerald-50/90 border border-emerald-200 rounded-xl px-3 py-2 flex flex-wrap gap-3 text-[11px]">
+                              {pr.podio.ouro && (
+                                <span className="font-bold text-[#0F2540]">
+                                  🥇 {pr.podio.ouro.atletaNome} <span className="text-slate-500 font-semibold">({pr.podio.ouro.escolaSigla})</span>
+                                </span>
+                              )}
+                              {pr.podio.prata && (
+                                <span className="font-bold text-[#0F2540]">
+                                  🥈 {pr.podio.prata.atletaNome} <span className="text-slate-500 font-semibold">({pr.podio.prata.escolaSigla})</span>
+                                </span>
+                              )}
+                              {pr.podio.bronze && (
+                                <span className="font-bold text-[#0F2540]">
+                                  🥉 {pr.podio.bronze.atletaNome} <span className="text-slate-500 font-semibold">({pr.podio.bronze.escolaSigla})</span>
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="space-y-3">
+                            {fases.map((fase) => (
+                              <div key={fase.numero} className="space-y-2 bg-white/70 rounded-xl p-3 border border-slate-200/70">
+                                <div className="flex items-center justify-between flex-wrap gap-2">
+                                  <span className="text-[11px] font-black uppercase text-[#0B4F35]">
+                                    {fase.numero}ª Fase · {fase.nome}
+                                  </span>
+                                  {fase.tipo === 'ELIMINATORIA' && (
+                                    <span className="text-[10px] font-semibold text-slate-500">
+                                      {fase.vagasPorTempo && fase.vagasPorTempo > 0
+                                        ? `Avançam por colocação (Q) + ${fase.vagasPorTempo} melhor(es) marca(s) geral(is) (q)`
+                                        : 'Regra proporcional: em bateria de 5 passam 3 (Q)'}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {fase.series.map((s) => (
+                                  <div key={s.numero} className="space-y-1.5">
+                                    <div className="flex items-center justify-between">
+                                      <p className="text-[11px] font-bold text-slate-600">{s.nome}</p>
+                                      {fase.tipo === 'ELIMINATORIA' && s.vagasDiretas && (
+                                        <span className="text-[10px] font-bold text-[#087A5B] bg-emerald-50 px-2 py-0.5 rounded-full">
+                                          Passam {s.vagasDiretas} direto{s.vagasDiretas > 1 ? 's' : ''} (de {s.raias.length})
+                                        </span>
+                                      )}
+                                    </div>
+                                    {s.raias.map((r) => (
+                                      <div
+                                        key={r.raia}
+                                        className={`grid grid-cols-12 gap-2 items-center px-3 py-2 rounded-lg text-xs border ${
+                                          r.classificado
+                                            ? 'bg-emerald-50/70 border-emerald-200'
+                                            : 'bg-white border-slate-100'
+                                        }`}
+                                      >
+                                        <span className="col-span-2 sm:col-span-1 font-black text-[#00A878]">
+                                          {pr.provaEmRaias === false ? `#${r.raia}` : `R${r.raia}`}
+                                        </span>
+                                        <div className="col-span-10 sm:col-span-7 min-w-0">
+                                          <div className="flex items-center gap-1.5 flex-wrap">
+                                            <span className="font-bold text-[#0F2540]">
+                                              {r.atletaNome}
+                                            </span>
+                                            {r.classificado && (
+                                              <span className="px-1.5 py-0.5 rounded bg-[#00A878] text-white text-[9px] font-black">
+                                                {r.tipoClassificacao || 'Q'}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <p className="text-[11px] font-medium text-slate-500">
+                                            {r.escolaNome ? `${r.escolaNome} (${r.escolaSigla})` : r.escolaSigla}
+                                          </p>
+                                        </div>
+                                        <input
+                                          type="text"
+                                          defaultValue={r.marca}
+                                          placeholder="Tempo / Marca"
+                                          onBlur={(e) =>
+                                            handleAtualizarRaiaAtletismo(
+                                              ch,
+                                              pr.prova,
+                                              fase.numero,
+                                              s.numero,
+                                              r.raia,
+                                              'marca',
+                                              e.target.value
+                                            )
+                                          }
+                                          className="col-span-6 sm:col-span-2 px-2 py-1 rounded border border-slate-200 text-xs bg-white"
+                                        />
+                                        <input
+                                          type="number"
+                                          min={1}
+                                          max={30}
+                                          defaultValue={r.posicao ?? ''}
+                                          placeholder="Pos."
+                                          onBlur={(e) =>
+                                            handleAtualizarRaiaAtletismo(
+                                              ch,
+                                              pr.prova,
+                                              fase.numero,
+                                              s.numero,
+                                              r.raia,
+                                              'posicao',
+                                              e.target.value
+                                            )
+                                          }
+                                          className="col-span-6 sm:col-span-2 px-2 py-1 rounded border border-slate-200 text-xs bg-white"
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
+                                ))}
                               </div>
                             ))}
                           </div>
-                        ))}
-                      </div>
-                    ))}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -906,7 +1165,8 @@ export function PainelChaveamentoOficial({
                                       : 'font-semibold text-[#0F2540]'
                                   }
                                 >
-                                  ♔ {m.brancasNome}
+                                  ♔ {m.brancasNome}{' '}
+                                  <span className="text-[10px] font-medium text-slate-400">({m.brancasSigla})</span>
                                 </span>
                                 <span className="text-slate-300">×</span>
                                 {m.pretasId === 'BYE' ? (
@@ -921,7 +1181,8 @@ export function PainelChaveamentoOficial({
                                         : 'font-semibold text-[#0F2540]'
                                     }
                                   >
-                                    ♚ {m.pretasNome}
+                                    ♚ {m.pretasNome}{' '}
+                                    <span className="text-[10px] font-medium text-slate-400">({m.pretasSigla})</span>
                                   </span>
                                 )}
                               </div>
@@ -1071,6 +1332,30 @@ export function PainelChaveamentoOficial({
               </div>
 
               {/* Linha 2: Modelo (seletor direto) */}
+              {modObj.codigo === 'atletismo' && (
+                <div className="p-3 rounded-xl border border-[#00A878]/40 bg-emerald-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div>
+                    <p className="font-bold text-[#0F2540]">
+                      Mata-Mata Olímpico em Raias (Padrão: {raiasAtletismo} raias)
+                    </p>
+                    <p className="text-[11px] text-slate-600">
+                      Baterias de até {raiasAtletismo} atletas · Passam 3 por bateria (proporcional se menor) até a Final.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <label className="text-[11px] font-bold text-slate-500">Raias:</label>
+                    <input
+                      type="number"
+                      min={3}
+                      max={8}
+                      value={raiasAtletismo}
+                      onChange={(e) => setRaiasAtletismo(Math.max(3, Math.min(8, Number(e.target.value) || 5)))}
+                      className="w-16 px-2 py-1 rounded-lg border border-slate-200 bg-white text-center font-bold text-[#0F2540]"
+                    />
+                  </div>
+                </div>
+              )}
+
               {modObj.codigo === 'xadrez' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
@@ -1167,11 +1452,14 @@ export function PainelChaveamentoOficial({
                 </div>
               )}
 
-              {/* Linha 3: Equipes (já filtrando automaticamente abaixo do mínimo) */}
+              {/* Linha 3: Equipes / Atletas (já filtrando automaticamente abaixo do mínimo) */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#0F2540]">
-                    Equipes no sorteio ({participantesAtivos.length}/{auditoria.participantes.length})
+                    {modObj.codigo === 'atletismo' || modObj.codigo === 'xadrez' || modObj.codigo === 'tenis_mesa'
+                      ? 'Atletas no sorteio'
+                      : 'Equipes no sorteio'}{' '}
+                    ({participantesAtivos.length}/{auditoria.participantes.length})
                   </span>
                   {auditoria.participantes.length > 0 && (
                     <div className="flex items-center gap-1.5 text-[11px]">
@@ -1224,11 +1512,17 @@ export function PainelChaveamentoOficial({
                                 }`}
                               />
                               <span className="font-bold text-[#0F2540] group-hover:text-[#00A878] truncate">
-                                {p.sigla}
+                                {p.nome}
                               </span>
                             </div>
-                            <span className="text-[10px] text-slate-400 pl-3.5 inline-flex items-center gap-1">
-                              {p.totalAtletas ?? 1} atleta(s) · <Eye className="w-2.5 h-2.5 text-[#00A878]" /> ver
+                            <span className="text-[10px] text-slate-500 pl-3.5 inline-flex items-center gap-1 truncate max-w-full">
+                              {p.escolaNome && p.escolaNome !== p.nome
+                                ? `${p.escolaSigla} · `
+                                : ''}
+                              {p.provas && p.provas.length > 0
+                                ? `${p.provas.join(', ')} · `
+                                : `${p.totalAtletas ?? 1} atleta(s) · `}
+                              <Eye className="w-2.5 h-2.5 text-[#00A878] shrink-0" /> ver
                             </span>
                           </button>
                           <button

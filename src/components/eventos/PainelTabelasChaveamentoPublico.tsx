@@ -23,6 +23,7 @@ import {
 } from '@/lib/eventos-service';
 import {
   EstruturaXadrez,
+  FaseAtletismo,
   ProvaAtletismoBalizamento,
   calcularClassificacaoXadrez,
   formatarPlacarComPenaltis,
@@ -783,37 +784,119 @@ export function PainelTabelasChaveamentoPublico({
                         <span>{ch.modalidadeNome} – {ch.categoria} {sexoLabel}</span>
                       </h3>
                       <span className="text-[11px] font-semibold bg-white/15 px-3 py-1 rounded-full">
-                        Balizamento Oficial
+                        Mata-Mata Olímpico em Raias
                       </span>
                     </div>
                     <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#F7F9F8]">
-                      {(est.provas as ProvaAtletismoBalizamento[]).map((pr) => (
-                        <div key={pr.prova} className="bg-white border border-[#DCE5DF] rounded-xl overflow-hidden">
-                          <div className="px-4 py-2.5 bg-[#E8F7F1] border-b border-[#DCE5DF] font-bold text-xs text-[#0B4F35] uppercase">
-                            Prova: {pr.prova}
-                          </div>
-                          <div className="p-3 space-y-2.5">
-                            {pr.series.map((s) => (
-                              <div key={s.numero} className="space-y-1">
-                                <p className="text-[11px] font-bold text-slate-500">{s.nome}</p>
-                                {s.raias.map((r) => (
-                                  <div key={r.raia} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 last:border-0">
-                                    <span>
-                                      <strong className="text-[#0B4F35] mr-2">R{r.raia}</strong>
-                                      <span className="font-semibold text-[#17221D]">{r.atletaNome}</span>{' '}
-                                      <span className="text-slate-400">({r.escolaSigla})</span>
-                                    </span>
-                                    <span className="font-mono font-bold text-[#0B4F35]">
-                                      {r.posicao ? `${r.posicao}º ` : ''}
-                                      {r.marca || '–'}
-                                    </span>
+                      {(est.provas as ProvaAtletismoBalizamento[]).map((pr) => {
+                        const fases: FaseAtletismo[] =
+                          Array.isArray(pr.fases) && pr.fases.length > 0
+                            ? pr.fases
+                            : [
+                                {
+                                  numero: 1,
+                                  nome: pr.series.length <= 1 ? 'Final Direta' : 'Eliminatórias',
+                                  tipo: pr.series.length <= 1 ? 'FINAL' : 'ELIMINATORIA',
+                                  maxRaias: pr.maxRaias || 5,
+                                  vagasPorTempo: 0,
+                                  series: pr.series,
+                                },
+                              ];
+
+                        return (
+                          <div key={pr.prova} className="bg-white border border-[#DCE5DF] rounded-xl overflow-hidden">
+                            <div className="px-4 py-2.5 bg-[#E8F7F1] border-b border-[#DCE5DF] flex items-center justify-between gap-2">
+                              <span className="font-bold text-xs text-[#0B4F35] uppercase">
+                                Prova: {pr.prova}
+                              </span>
+                              <span className="text-[10px] font-semibold text-[#0B4F35]/80">
+                                {pr.provaEmRaias === false ? 'Grupo Único' : `Até ${pr.maxRaias || 5} raias`}
+                              </span>
+                            </div>
+                            <div className="p-3 space-y-3">
+                              {pr.finalizada && pr.podio && (
+                                <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-[11px] space-y-0.5">
+                                  <p className="font-black text-[#0B4F35] uppercase text-[10px]">Pódio Oficial</p>
+                                  {pr.podio.ouro && (
+                                    <p className="font-semibold text-[#17221D]">
+                                      🥇 {pr.podio.ouro.atletaNome} <span className="text-slate-500">({pr.podio.ouro.escolaNome || pr.podio.ouro.escolaSigla})</span>
+                                    </p>
+                                  )}
+                                  {pr.podio.prata && (
+                                    <p className="font-semibold text-[#17221D]">
+                                      🥈 {pr.podio.prata.atletaNome} <span className="text-slate-500">({pr.podio.prata.escolaNome || pr.podio.prata.escolaSigla})</span>
+                                    </p>
+                                  )}
+                                  {pr.podio.bronze && (
+                                    <p className="font-semibold text-[#17221D]">
+                                      🥉 {pr.podio.bronze.atletaNome} <span className="text-slate-500">({pr.podio.bronze.escolaNome || pr.podio.bronze.escolaSigla})</span>
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+
+                              {fases.map((fase) => (
+                                <div key={fase.numero} className="space-y-2 border-t border-slate-100 first:border-0 pt-2 first:pt-0">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className="text-[11px] font-black uppercase text-[#0B4F35]">
+                                      {fase.numero}ª Fase · {fase.nome}
+                                    </p>
+                                    {fase.tipo === 'ELIMINATORIA' && (
+                                      <span className="text-[10px] font-semibold text-slate-400">
+                                        {fase.vagasPorTempo && fase.vagasPorTempo > 0
+                                          ? `Q + ${fase.vagasPorTempo}q`
+                                          : 'Proporcional (3/5)'}
+                                      </span>
+                                    )}
                                   </div>
-                                ))}
-                              </div>
-                            ))}
+
+                                  {fase.series.map((s) => (
+                                    <div key={s.numero} className="space-y-1 bg-[#F8FAF9] rounded-lg p-2">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="text-[11px] font-bold text-slate-600">{s.nome}</p>
+                                        {fase.tipo === 'ELIMINATORIA' && s.vagasDiretas && (
+                                          <span className="text-[10px] font-bold text-[#0B4F35]">
+                                            Passam {s.vagasDiretas}
+                                          </span>
+                                        )}
+                                      </div>
+                                      {s.raias.map((r) => (
+                                        <div
+                                          key={r.raia}
+                                          className={`flex items-center justify-between gap-2 text-xs py-1.5 px-2 rounded border-b border-slate-100 last:border-0 ${
+                                            r.classificado ? 'bg-emerald-50/80' : ''
+                                          }`}
+                                        >
+                                          <div className="min-w-0">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                              <strong className="text-[#0B4F35]">
+                                                {pr.provaEmRaias === false ? `#${r.raia}` : `R${r.raia}`}
+                                              </strong>
+                                              <span className="font-bold text-[#17221D]">{r.atletaNome}</span>
+                                              {r.classificado && (
+                                                <span className="px-1.5 py-0.5 rounded bg-[#00A878] text-white text-[9px] font-black">
+                                                  {r.tipoClassificacao || 'Q'}
+                                                </span>
+                                              )}
+                                            </div>
+                                            <p className="text-[11px] text-slate-500 pl-6">
+                                              {r.escolaNome ? `${r.escolaNome} (${r.escolaSigla})` : r.escolaSigla}
+                                            </p>
+                                          </div>
+                                          <span className="font-mono font-bold text-[#0B4F35] shrink-0">
+                                            {r.posicao ? `${r.posicao}º ` : ''}
+                                            {r.marca || '–'}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ))}
+                                </div>
+                              ))}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 );
