@@ -5,7 +5,15 @@ import { criarDocumentoA4, CORES_JEGD, abrirPdfNovaGuia } from './pdf-types';
 export interface CategoriaSumulaData {
   categoria: string;
   sexo: string;
-  atletasComEscola: { atleta: Atleta; escola: Escola; provas?: string[] }[];
+  equipeId?: string;
+  equipeLabel?: string;
+  atletasComEscola: {
+    atleta: Atleta;
+    escola: Escola;
+    provas?: string[];
+    equipeId?: string;
+    equipeLabel?: string;
+  }[];
 }
 
 export interface SumulaOptions {
@@ -15,6 +23,7 @@ export interface SumulaOptions {
   tituloPersonalizado?: string;
   rodapeContexto?: string;
   faixaSecaoEscola?: string;
+  equipeLabel?: string;
 }
 
 const ORDEM_FAIXA_ETARIA: Record<string, number> = {
@@ -220,7 +229,7 @@ export class SumulaChamadaService {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.4);
     doc.setTextColor(255, 255, 255);
-    let infoLinha = `MODALIDADE: ${modalidadeNome.toUpperCase()}  •  FAIXA ETÁRIA: ${formatarFaixaEtaria(categoria)}  •  NAIPE: ${sexo.toUpperCase()}  •  DATA: ${dataJogo}`;
+    let infoLinha = `MODALIDADE: ${modalidadeNome.toUpperCase()}${options?.equipeLabel ? ` (${options.equipeLabel.toUpperCase()})` : ''}  •  FAIXA ETÁRIA: ${formatarFaixaEtaria(categoria)}  •  NAIPE: ${sexo.toUpperCase()}  •  DATA: ${dataJogo}`;
     if (isManual && (!modalidadeNome || modalidadeNome.toUpperCase().includes('UNIVERSAL') || modalidadeNome.toUpperCase().includes('GERAL'))) {
       infoLinha = 'MODALIDADE: ______________________  •  FAIXA ETÁRIA: _______________  •  NAIPE: ( ) MASC  ( ) FEM  •  DATA: ___/___/2026';
     }
@@ -321,8 +330,9 @@ export class SumulaChamadaService {
       doc.text('EQUIPE A:', margin + 3.5, currentY + 5.5);
       if (escolaFiltro) {
         doc.setTextColor(...CORES_JEGD.primaria);
+        const nomeEquipeCab = `${(escolaFiltro.sigla || escolaFiltro.nome).toUpperCase()}${options?.equipeLabel ? ` (${options.equipeLabel.toUpperCase()})` : ''}`;
         doc.text(
-          ajustarTexto(doc, (escolaFiltro.sigla || escolaFiltro.nome).toUpperCase(), 58),
+          ajustarTexto(doc, nomeEquipeCab, 58),
           margin + 19,
           currentY + 5.5
         );
@@ -857,7 +867,7 @@ export class SumulaChamadaService {
     categoria: string,
     sexo: string,
     dataJogo: string,
-    atletasComEscola: { atleta: Atleta; escola: Escola; provas?: string[] }[]
+    atletasComEscola: { atleta: Atleta; escola: Escola; provas?: string[]; equipeId?: string; equipeLabel?: string }[]
   ): Promise<void> {
     const doc = criarDocumentoA4('portrait');
 
@@ -868,12 +878,20 @@ export class SumulaChamadaService {
       return;
     }
 
-    // Agrupar atletas por escola (ordem alfabética de escola)
-    const mapaEscolas = new Map<string, { escola: Escola; atletas: { atleta: Atleta; escola: Escola; provas?: string[] }[] }>();
+    // Agrupar atletas por escola E por equipe (Equipe A / Equipe B separadas em páginas distintas)
+    const mapaEscolas = new Map<
+      string,
+      {
+        escola: Escola;
+        equipeLabel?: string;
+        atletas: { atleta: Atleta; escola: Escola; provas?: string[]; equipeId?: string; equipeLabel?: string }[];
+      }
+    >();
     atletasComEscola.forEach((entry) => {
-      const key = entry.escola.id || entry.escola.nome;
+      const escKey = entry.escola.id || entry.escola.nome;
+      const key = entry.equipeId ? `${escKey}__${entry.equipeId}` : escKey;
       if (!mapaEscolas.has(key)) {
-        mapaEscolas.set(key, { escola: entry.escola, atletas: [] });
+        mapaEscolas.set(key, { escola: entry.escola, equipeLabel: entry.equipeLabel, atletas: [] });
       }
       const lista = mapaEscolas.get(key)!.atletas;
       if (!lista.some((x) => x.atleta.id === entry.atleta.id)) {
@@ -881,15 +899,18 @@ export class SumulaChamadaService {
       }
     });
 
-    const escolasOrdenadas = Array.from(mapaEscolas.values()).sort((a, b) =>
-      a.escola.nome.localeCompare(b.escola.nome, 'pt-BR')
-    );
+    const escolasOrdenadas = Array.from(mapaEscolas.values()).sort((a, b) => {
+      const cmpEsc = a.escola.nome.localeCompare(b.escola.nome, 'pt-BR');
+      if (cmpEsc !== 0) return cmpEsc;
+      return (a.equipeLabel || '').localeCompare(b.equipeLabel || '', 'pt-BR');
+    });
 
     const contextosPorPagina: Record<number, string> = {};
 
     escolasOrdenadas.forEach((grupo, idx) => {
       if (idx > 0) doc.addPage();
       const pagAntes = doc.getNumberOfPages();
+      const labelEq = grupo.equipeLabel ? ` • ${grupo.equipeLabel.toUpperCase()}` : '';
 
       this.desenharPaginaSumula(
         doc,
@@ -900,13 +921,14 @@ export class SumulaChamadaService {
         grupo.atletas,
         {
           escolaFiltro: grupo.escola,
-          faixaSecaoEscola: `ESCOLA ${(idx + 1).toString().padStart(2, '0')} DE ${escolasOrdenadas.length.toString().padStart(2, '0')}  •  ${grupo.escola.nome} (${grupo.escola.sigla || 'SEMED'})  •  ${grupo.atletas.length} ${grupo.atletas.length === 1 ? 'ATLETA' : 'ATLETAS'}`,
+          equipeLabel: grupo.equipeLabel,
+          faixaSecaoEscola: `EQUIPE ${(idx + 1).toString().padStart(2, '0')} DE ${escolasOrdenadas.length.toString().padStart(2, '0')}  •  ${grupo.escola.nome} (${grupo.escola.sigla || 'SEMED'})${labelEq}  •  ${grupo.atletas.length} ${grupo.atletas.length === 1 ? 'ATLETA' : 'ATLETAS'}`,
         }
       );
 
       const pagDepois = doc.getNumberOfPages();
       for (let p = pagAntes; p <= pagDepois; p++) {
-        contextosPorPagina[p] = `${grupo.escola.sigla || grupo.escola.nome} • ${modalidadeNome} (${categoria} - ${sexo})`;
+        contextosPorPagina[p] = `${grupo.escola.sigla || grupo.escola.nome}${labelEq} • ${modalidadeNome} (${categoria} - ${sexo})`;
       }
     });
 
@@ -933,7 +955,9 @@ export class SumulaChamadaService {
       const categoriasOrdenadas = [...categoriasData].sort((a, b) => {
         const diffCat = ordemCategoria(a.categoria) - ordemCategoria(b.categoria);
         if (diffCat !== 0) return diffCat;
-        return ordemNaipe(a.sexo) - ordemNaipe(b.sexo);
+        const diffNaipe = ordemNaipe(a.sexo) - ordemNaipe(b.sexo);
+        if (diffNaipe !== 0) return diffNaipe;
+        return (a.equipeLabel || '').localeCompare(b.equipeLabel || '', 'pt-BR');
       });
 
       const contextosPorPagina: Record<number, string> = {};
@@ -949,6 +973,7 @@ export class SumulaChamadaService {
         }
 
         const pagAntes = doc.getNumberOfPages();
+        const eqLabel = catData.equipeLabel || options.equipeLabel;
         this.desenharPaginaSumula(
           doc,
           modalidade.nome,
@@ -956,11 +981,11 @@ export class SumulaChamadaService {
           catData.sexo,
           dataJogo,
           catData.atletasComEscola,
-          options
+          { ...options, equipeLabel: eqLabel }
         );
         const pagDepois = doc.getNumberOfPages();
         for (let p = pagAntes; p <= pagDepois; p++) {
-          contextosPorPagina[p] = `${options.escolaFiltro?.sigla || options.escolaFiltro?.nome} • ${modalidade.nome} (${catData.categoria})`;
+          contextosPorPagina[p] = `${options.escolaFiltro?.sigla || options.escolaFiltro?.nome} • ${modalidade.nome} (${catData.categoria}${eqLabel ? ` - ${eqLabel}` : ''})`;
         }
       });
 
@@ -982,7 +1007,7 @@ export class SumulaChamadaService {
       return;
     }
 
-    // Caso 2: Caderno Geral da Modalidade (Todas as Escolas) -> Separado rigorosamente por ESCOLA -> FAIXA ETÁRIA -> NAIPE
+    // Caso 2: Caderno Geral da Modalidade (Todas as Escolas) -> Separado rigorosamente por ESCOLA -> FAIXA ETÁRIA -> NAIPE -> EQUIPE
     type GrupoEscolaMod = {
       escola: Escola;
       atletasUnicos: Set<string>;
@@ -991,7 +1016,8 @@ export class SumulaChamadaService {
         {
           categoria: string;
           sexo: string;
-          atletasComEscola: { atleta: Atleta; escola: Escola; provas?: string[] }[];
+          equipeLabel?: string;
+          atletasComEscola: { atleta: Atleta; escola: Escola; provas?: string[]; equipeId?: string; equipeLabel?: string }[];
         }
       >;
     };
@@ -1010,11 +1036,14 @@ export class SumulaChamadaService {
         const grupo = mapaEscolas.get(escKey)!;
         grupo.atletasUnicos.add(entry.atleta.id);
 
-        const catKey = `${catData.categoria}__${catData.sexo}`;
+        const eqId = catData.equipeId || entry.equipeId || '';
+        const eqLabel = catData.equipeLabel || entry.equipeLabel;
+        const catKey = eqId ? `${catData.categoria}__${catData.sexo}__${eqId}` : `${catData.categoria}__${catData.sexo}`;
         if (!grupo.categorias.has(catKey)) {
           grupo.categorias.set(catKey, {
             categoria: catData.categoria,
             sexo: catData.sexo,
+            equipeLabel: eqLabel,
             atletasComEscola: [],
           });
         }
@@ -1071,7 +1100,9 @@ export class SumulaChamadaService {
       const categoriasOrdenadas = Array.from(grupoEsc.categorias.values()).sort((a, b) => {
         const diffCat = ordemCategoria(a.categoria) - ordemCategoria(b.categoria);
         if (diffCat !== 0) return diffCat;
-        return ordemNaipe(a.sexo) - ordemNaipe(b.sexo);
+        const diffNaipe = ordemNaipe(a.sexo) - ordemNaipe(b.sexo);
+        if (diffNaipe !== 0) return diffNaipe;
+        return (a.equipeLabel || '').localeCompare(b.equipeLabel || '', 'pt-BR');
       });
 
       let paginaInicialEscola = 0;
@@ -1081,7 +1112,9 @@ export class SumulaChamadaService {
       categoriasOrdenadas.forEach((catObj) => {
         if (catObj.atletasComEscola.length === 0) return;
 
-        faixasResumo.push(`${catObj.categoria} (${catObj.sexo === 'FEMININO' ? 'F' : 'M'})`);
+        faixasResumo.push(
+          `${catObj.categoria} (${catObj.sexo === 'FEMININO' ? 'F' : 'M'}${catObj.equipeLabel ? ` - ${catObj.equipeLabel}` : ''})`
+        );
         doc.addPage();
         const pagAntes = doc.getNumberOfPages();
         const ehPrimeiraDaEscola = paginaInicialEscola === 0;
@@ -1101,6 +1134,7 @@ export class SumulaChamadaService {
           catObj.atletasComEscola,
           {
             escolaFiltro: grupoEsc.escola,
+            equipeLabel: catObj.equipeLabel,
             faixaSecaoEscola: ehPrimeiraDaEscola
               ? `ESCOLA ${(idxEsc + 1).toString().padStart(2, '0')} DE ${escolasOrdenadas.length.toString().padStart(2, '0')}  •  ${grupoEsc.escola.nome} (${grupoEsc.escola.sigla || 'SEMED'})  •  ${grupoEsc.atletasUnicos.size} ATLETAS`
               : undefined,
@@ -1109,7 +1143,7 @@ export class SumulaChamadaService {
 
         const pagDepois = doc.getNumberOfPages();
         for (let p = pagAntes; p <= pagDepois; p++) {
-          contextosPorPagina[p] = `${grupoEsc.escola.sigla || grupoEsc.escola.nome} • ${modalidade.nome} (${catObj.categoria} - ${catObj.sexo})`;
+          contextosPorPagina[p] = `${grupoEsc.escola.sigla || grupoEsc.escola.nome}${catObj.equipeLabel ? ` (${catObj.equipeLabel})` : ''} • ${modalidade.nome} (${catObj.categoria} - ${catObj.sexo})`;
         }
       });
 
@@ -1303,7 +1337,8 @@ export class SumulaChamadaService {
             {
               categoria: string;
               sexo: string;
-              atletasComEscola: { atleta: Atleta; escola: Escola; provas?: string[] }[];
+              equipeLabel?: string;
+              atletasComEscola: { atleta: Atleta; escola: Escola; provas?: string[]; equipeId?: string; equipeLabel?: string }[];
             }
           >;
         }
@@ -1339,11 +1374,14 @@ export class SumulaChamadaService {
           }
 
           const grupoMod = grupoEsc.modalidadesMap.get(modKey)!;
-          const catKey = `${catData.categoria}__${catData.sexo}`;
+          const eqId = catData.equipeId || entry.equipeId || '';
+          const eqLabel = catData.equipeLabel || entry.equipeLabel;
+          const catKey = eqId ? `${catData.categoria}__${catData.sexo}__${eqId}` : `${catData.categoria}__${catData.sexo}`;
           if (!grupoMod.categorias.has(catKey)) {
             grupoMod.categorias.set(catKey, {
               categoria: catData.categoria,
               sexo: catData.sexo,
+              equipeLabel: eqLabel,
               atletasComEscola: [],
             });
           }
@@ -1406,11 +1444,13 @@ export class SumulaChamadaService {
         nomesMods.push(grupoMod.modalidade.nome);
         const dataJogo = new Date(grupoMod.modalidade.dataEvento).toLocaleDateString('pt-BR');
 
-        // Ordenar faixas etárias (Mirim -> Infantil -> Infanto -> Junior) e naipes (Masc -> Fem)
+        // Ordenar faixas etárias (Mirim -> Infantil -> Infanto -> Junior), naipes (Masc -> Fem) e equipe (A -> B)
         const categoriasOrdenadas = Array.from(grupoMod.categorias.values()).sort((a, b) => {
           const diffCat = ordemCategoria(a.categoria) - ordemCategoria(b.categoria);
           if (diffCat !== 0) return diffCat;
-          return ordemNaipe(a.sexo) - ordemNaipe(b.sexo);
+          const diffNaipe = ordemNaipe(a.sexo) - ordemNaipe(b.sexo);
+          if (diffNaipe !== 0) return diffNaipe;
+          return (a.equipeLabel || '').localeCompare(b.equipeLabel || '', 'pt-BR');
         });
 
         categoriasOrdenadas.forEach((catObj) => {
@@ -1437,6 +1477,7 @@ export class SumulaChamadaService {
             catObj.atletasComEscola,
             {
               escolaFiltro: grupoEsc.escola,
+              equipeLabel: catObj.equipeLabel,
               faixaSecaoEscola: ehPrimeiraDaEscola
                 ? `ESCOLA ${(idxEsc + 1).toString().padStart(2, '0')} DE ${escolasOrdenadas.length.toString().padStart(2, '0')}  •  ${grupoEsc.escola.nome} (${grupoEsc.escola.sigla || 'SEMED'})  •  ${grupoEsc.atletasUnicos.size} ATLETAS`
                 : undefined,
@@ -1445,7 +1486,7 @@ export class SumulaChamadaService {
 
           const pagDepois = doc.getNumberOfPages();
           for (let p = inicioPagAntes; p <= pagDepois; p++) {
-            contextosPorPagina[p] = `${grupoEsc.escola.sigla || grupoEsc.escola.nome} • ${grupoMod.modalidade.nome} (${catObj.categoria})`;
+            contextosPorPagina[p] = `${grupoEsc.escola.sigla || grupoEsc.escola.nome}${catObj.equipeLabel ? ` (${catObj.equipeLabel})` : ''} • ${grupoMod.modalidade.nome} (${catObj.categoria})`;
           }
         });
       });
@@ -1787,7 +1828,8 @@ export class SumulaChamadaService {
     sexo: string,
     dataJogo: string,
     atletasComEscola: { atleta: Atleta; escola: Escola; provas?: string[] }[],
-    escola: Escola
+    escola: Escola,
+    equipeLabel?: string
   ): Promise<void> {
     const doc = criarDocumentoA4('portrait');
     this.desenharPaginaSumula(
@@ -1797,11 +1839,15 @@ export class SumulaChamadaService {
       sexo,
       dataJogo,
       atletasComEscola,
-      { escolaFiltro: escola }
+      { escolaFiltro: escola, equipeLabel }
     );
-    aplicarRodapePaginado(doc, `JEGDS 2026 • ${escola.sigla || escola.nome} • ${modalidadeNome}`);
+    aplicarRodapePaginado(
+      doc,
+      `JEGDS 2026 • ${escola.sigla || escola.nome}${equipeLabel ? ` (${equipeLabel})` : ''} • ${modalidadeNome}`
+    );
     const siglaSafe = (escola.sigla || escola.nome).replace(/[^a-zA-Z0-9]/g, '_');
-    abrirPdfNovaGuia(doc, `Sumula_JEGDS_${siglaSafe}_${modalidadeNome.replace(/\s+/g, '_')}_${categoria}_${sexo}.pdf`);
+    const eqSafe = equipeLabel ? `_${equipeLabel.replace(/[^a-zA-Z0-9]/g, '_')}` : '';
+    abrirPdfNovaGuia(doc, `Sumula_JEGDS_${siglaSafe}_${modalidadeNome.replace(/\s+/g, '_')}_${categoria}_${sexo}${eqSafe}.pdf`);
   }
 
   /**
@@ -1821,6 +1867,7 @@ export class SumulaChamadaService {
       dataJogo: string;
       categoria: string;
       sexo: string;
+      equipeLabel?: string;
       atletasComEscola: { atleta: Atleta; escola: Escola; provas?: string[] }[];
     }[] = [];
 
@@ -1831,7 +1878,9 @@ export class SumulaChamadaService {
       const categoriasOrdenadas = [...item.categoriasData].sort((a, b) => {
         const diffCat = ordemCategoria(a.categoria) - ordemCategoria(b.categoria);
         if (diffCat !== 0) return diffCat;
-        return ordemNaipe(a.sexo) - ordemNaipe(b.sexo);
+        const diffNaipe = ordemNaipe(a.sexo) - ordemNaipe(b.sexo);
+        if (diffNaipe !== 0) return diffNaipe;
+        return (a.equipeLabel || '').localeCompare(b.equipeLabel || '', 'pt-BR');
       });
 
       categoriasOrdenadas.forEach((catData) => {
@@ -1842,6 +1891,7 @@ export class SumulaChamadaService {
           dataJogo,
           categoria: catData.categoria,
           sexo: catData.sexo,
+          equipeLabel: catData.equipeLabel,
           atletasComEscola: catData.atletasComEscola,
         });
       });
@@ -1900,18 +1950,18 @@ export class SumulaChamadaService {
         sum.sexo,
         sum.dataJogo,
         sum.atletasComEscola,
-        { escolaFiltro: escola }
+        { escolaFiltro: escola, equipeLabel: sum.equipeLabel }
       );
 
       const pagDepois = doc.getNumberOfPages();
       for (let p = pagAntes; p <= pagDepois; p++) {
-        contextosPorPagina[p] = `${escola.sigla || escola.nome} • ${sum.modalidade.nome} (${sum.categoria} - ${sum.sexo})`;
+        contextosPorPagina[p] = `${escola.sigla || escola.nome} • ${sum.modalidade.nome} (${sum.categoria} - ${sum.sexo}${sum.equipeLabel ? ` - ${sum.equipeLabel}` : ''})`;
       }
 
       indiceRegistros.push({
         numero: idx + 1,
         modalidade: sum.modalidade.nome,
-        faixa: formatarFaixaEtaria(sum.categoria),
+        faixa: `${formatarFaixaEtaria(sum.categoria)}${sum.equipeLabel ? ` • ${sum.equipeLabel}` : ''}`,
         naipe: sum.sexo,
         totalAtletas: sum.atletasComEscola.length,
         paginaInicial: pagAntes,

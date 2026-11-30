@@ -52,7 +52,36 @@ export class RelatorioDelegacaoService {
       atletasFiltrados = atletasFiltrados.filter(a => a.sexo === filtroSexo);
     }
 
-    // Ordenação e agrupamento estrito por Categoria, Naipe e Ordem Alfabética
+    // Mapear Equipe A / Equipe B a partir das inscrições reais (quando escola tem 2+ equipes na mesma mod/cat/sexo)
+    const qtdEquipesPorChave = new Map<string, number>();
+    inscricoes.forEach((insc) => {
+      if (insc.escolaId !== escola.id) return;
+      const k = `${(insc.modalidadeCodigo || insc.modalidadeNome || '').toLowerCase()}__${insc.categoria}__${insc.sexo}`;
+      qtdEquipesPorChave.set(k, (qtdEquipesPorChave.get(k) || 0) + 1);
+    });
+
+    const equipePorAtletaMod = new Map<string, string>();
+    const equipePrincipalAtleta = new Map<string, string>();
+    inscricoes.forEach((insc) => {
+      if (insc.escolaId !== escola.id) return;
+      const modKey = (insc.modalidadeCodigo || insc.modalidadeNome || '').toLowerCase();
+      const k = `${modKey}__${insc.categoria}__${insc.sexo}`;
+      if ((qtdEquipesPorChave.get(k) || 1) <= 1) return;
+      const isEqB = insc.numeroEquipe === 2 || /(-B|-eq2|__eq2|_2)$/i.test(insc.id);
+      const label = isEqB ? 'Equipe B' : 'Equipe A';
+      (insc.atletaIds || []).forEach((atlId) => {
+        equipePorAtletaMod.set(`${atlId}__${modKey}`, label);
+        if (!filtroModalidade || filtroModalidade === 'TODAS' || (insc.modalidadeNome || '').toLowerCase().includes(filtroModalidade.toLowerCase()) || modKey === filtroModalidade.toLowerCase()) {
+          equipePrincipalAtleta.set(atlId, label);
+        }
+      });
+    });
+
+    const temSeparacaoPorEquipe = Boolean(
+      filtroModalidade && filtroModalidade !== 'TODAS' && equipePrincipalAtleta.size > 0
+    );
+
+    // Ordenação e agrupamento estrito por Categoria, Naipe, (Equipe A/B quando filtrado) e Ordem Alfabética
     const ordemCat: Record<string, number> = { MIRIM: 1, INFANTIL: 2, INFANTO: 3, JUNIOR: 4 };
     atletasFiltrados.sort((a, b) => {
       const cA = ordemCat[a.categoriaCalculada || ''] || 99;
@@ -61,6 +90,12 @@ export class RelatorioDelegacaoService {
 
       if (a.sexo !== b.sexo) {
         return a.sexo === 'FEMININO' ? -1 : 1;
+      }
+
+      if (temSeparacaoPorEquipe) {
+        const eqA = equipePrincipalAtleta.get(a.id) || 'Equipe';
+        const eqB = equipePrincipalAtleta.get(b.id) || 'Equipe';
+        if (eqA !== eqB) return eqA.localeCompare(eqB, 'pt-BR');
       }
 
       return a.nomeCompleto.localeCompare(b.nomeCompleto);
@@ -182,7 +217,8 @@ export class RelatorioDelegacaoService {
 
     let ultimoGrupoDelegacao = '';
     atletasFiltrados.forEach((atleta, index) => {
-      const grupoChave = `${atleta.categoriaCalculada || 'LIVRE'} • ${atleta.sexo || 'MISTO'}`;
+      const eqTag = temSeparacaoPorEquipe ? equipePrincipalAtleta.get(atleta.id) : undefined;
+      const grupoChave = `${atleta.categoriaCalculada || 'LIVRE'} • ${atleta.sexo || 'MISTO'}${eqTag ? ` • ${eqTag}` : ''}`;
       const mudouGrupo = grupoChave !== ultimoGrupoDelegacao;
 
       if (mudouGrupo) {
@@ -193,7 +229,7 @@ export class RelatorioDelegacaoService {
           cabecalhoTabela();
         }
 
-        // Faixa de Separação de Categoria e Naipe
+        // Faixa de Separação de Categoria, Naipe e Equipe
         doc.setFillColor(241, 245, 249);
         doc.rect(margin, currentY, contentWidth, 5.5, 'F');
         doc.setDrawColor(...CORES_JEGD.bordaSuave);
@@ -202,7 +238,7 @@ export class RelatorioDelegacaoService {
         doc.setFontSize(6.2);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(...CORES_JEGD.escuro);
-        const grupoLabel = `DIVISÃO: ${(atleta.categoriaCalculada || 'LIVRE').toUpperCase()} • NAIPE: ${(atleta.sexo || 'MISTO').toUpperCase()}`;
+        const grupoLabel = `DIVISÃO: ${(atleta.categoriaCalculada || 'LIVRE').toUpperCase()} • NAIPE: ${(atleta.sexo || 'MISTO').toUpperCase()}${eqTag ? ` • ${eqTag.toUpperCase()}` : ''}`;
         doc.text(grupoLabel, margin + 4, currentY + 3.8);
 
         currentY += 5.5;
@@ -258,11 +294,17 @@ export class RelatorioDelegacaoService {
         : `${(atleta.documentoTipo || 'DOC').slice(0, 3)}: ${atleta.documentoNumero}`;
       doc.text(docStr.slice(0, 13), margin + 142, currentY + 4.2);
 
-      // Modalidades
+      // Modalidades (com identificação de Eq. A / Eq. B quando houver 2 equipes)
       const modsStr = atleta.modalidadesInscritas && atleta.modalidadesInscritas.length > 0
-        ? atleta.modalidadesInscritas.map(m => m.modalidadeNome).join(', ')
+        ? atleta.modalidadesInscritas
+            .map((m) => {
+              const modKey = (m.modalidadeCodigo || m.modalidadeNome || '').toLowerCase();
+              const eqLabel = equipePorAtletaMod.get(`${atleta.id}__${modKey}`);
+              return eqLabel ? `${m.modalidadeNome} (${eqLabel.replace('Equipe ', 'Eq. ')})` : m.modalidadeNome;
+            })
+            .join(', ')
         : 'DELEGAÇÃO';
-      doc.text(modsStr.slice(0, 15), margin + 163, currentY + 4.2);
+      doc.text(modsStr.slice(0, 22), margin + 163, currentY + 4.2);
 
       currentY += rowH;
     });

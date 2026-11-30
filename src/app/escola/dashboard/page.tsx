@@ -483,6 +483,16 @@ export default function EscolaDashboardPage() {
         .map(id => JegdStorage.getAtletaById(id))
         .filter((a): a is Atleta => a !== undefined);
 
+      const mesmasModCat = inscricoes.filter(
+        i =>
+          i.escolaId === escola.id &&
+          i.modalidadeCodigo === inscricao.modalidadeCodigo &&
+          i.categoria === inscricao.categoria &&
+          i.sexo === inscricao.sexo
+      );
+      const isEqB = inscricao.numeroEquipe === 2 || /(-B|-eq2|__eq2|_2)$/i.test(inscricao.id);
+      const equipeLabel = mesmasModCat.length > 1 ? (isEqB ? 'Equipe B' : 'Equipe A') : undefined;
+
       const atletasComEscola = atletasEquipe.map(atl => ({
         atleta: atl,
         escola: escola,
@@ -495,7 +505,8 @@ export default function EscolaDashboardPage() {
         inscricao.sexo,
         '2026',
         atletasComEscola,
-        escola
+        escola,
+        equipeLabel
       );
     } catch (err) {
       console.error(err);
@@ -518,18 +529,32 @@ export default function EscolaDashboardPage() {
             i.modalidadeNome?.toLowerCase().includes(mod.nome.toLowerCase())
         );
 
+        const qtdPorCat = new Map<string, number>();
+        inscsMod.forEach(i => {
+          const k = `${i.categoria}__${i.sexo}`;
+          qtdPorCat.set(k, (qtdPorCat.get(k) || 0) + 1);
+        });
+
         const categoriasData = inscsMod.map(insc => {
           const atletasEquipe = insc.atletaIds
             .map(id => JegdStorage.getAtletaById(id))
             .filter((a): a is Atleta => a !== undefined);
 
+          const totalMesmaCat = qtdPorCat.get(`${insc.categoria}__${insc.sexo}`) || 1;
+          const isEqB = insc.numeroEquipe === 2 || /(-B|-eq2|__eq2|_2)$/i.test(insc.id);
+          const equipeLabel = totalMesmaCat > 1 ? (isEqB ? 'Equipe B' : 'Equipe A') : undefined;
+
           return {
             categoria: insc.categoria,
             sexo: insc.sexo,
+            equipeId: totalMesmaCat > 1 ? insc.id : undefined,
+            equipeLabel,
             atletasComEscola: atletasEquipe.map(atl => ({
               atleta: atl,
               escola: escola,
-              provas: insc.provasPorAtleta?.[atl.id]
+              provas: insc.provasPorAtleta?.[atl.id],
+              equipeId: totalMesmaCat > 1 ? insc.id : undefined,
+              equipeLabel,
             }))
           };
         });

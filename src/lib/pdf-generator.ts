@@ -36,7 +36,7 @@ export class JegdPdfGenerator {
     categoria: string,
     sexo: string,
     dataJogo: string,
-    atletasComEscola: { atleta: Atleta; escola: Escola; provas?: string[] }[]
+    atletasComEscola: { atleta: Atleta; escola: Escola; provas?: string[]; equipeId?: string; equipeLabel?: string }[]
   ): Promise<void> {
     return SumulaChamadaService.gerarListaChamadaOficial(
       modalidadeNome,
@@ -76,7 +76,8 @@ export class JegdPdfGenerator {
     sexo: string,
     dataJogo: string,
     atletasComEscola: { atleta: Atleta; escola: Escola; provas?: string[] }[],
-    escola: Escola
+    escola: Escola,
+    equipeLabel?: string
   ): Promise<void> {
     return SumulaChamadaService.gerarSumulaEscolaIndividual(
       modalidadeNome,
@@ -84,7 +85,8 @@ export class JegdPdfGenerator {
       sexo,
       dataJogo,
       atletasComEscola,
-      escola
+      escola,
+      equipeLabel
     );
   }
 

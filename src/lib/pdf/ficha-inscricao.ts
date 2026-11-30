@@ -134,7 +134,8 @@ export class FichaInscricaoService {
     doc.setFontSize(7.2);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(...CORES_JEGD.grafite);
-    const nomeEq = inscricao.nomeEquipe || `Equipe ${inscricao.numeroEquipe || 1}`;
+    const isEqB = inscricao.numeroEquipe === 2 || /(-B|-eq2|__eq2|_2)$/i.test(inscricao.id);
+    const nomeEq = inscricao.nomeEquipe || `Equipe ${isEqB ? 'B' : 'A'}`;
     doc.text(`Equipe / Denominação: ${nomeEq.toUpperCase()}`, col2X + 4, currentY + 16);
     doc.text(`Categoria: ${inscricao.categoria} • Total de Atletas: ${atletas.length} inscritos`, col2X + 4, currentY + 20.5);
 
