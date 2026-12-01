@@ -1,4 +1,36 @@
-export type CategoriaIdade = 'MIRIM' | 'INFANTIL' | 'INFANTO' | 'JUNIOR';
+export type CategoriaIdade = 'PRE_MIRIM' | 'MIRIM' | 'INFANTIL' | 'INFANTO' | 'JUNIOR';
+
+export const CATEGORIAS_IDADE_LISTA: CategoriaIdade[] = ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
+
+export const CATEGORIA_LABEL_MAP: Record<CategoriaIdade, string> = {
+  PRE_MIRIM: 'Pré-Mirim',
+  MIRIM: 'Mirim',
+  INFANTIL: 'Infantil',
+  INFANTO: 'Infanto',
+  JUNIOR: 'Júnior',
+};
+
+export const CATEGORIA_FAIXA_MAP: Record<CategoriaIdade, string> = {
+  PRE_MIRIM: '6 a 8 anos',
+  MIRIM: '9 a 11 anos',
+  INFANTIL: '12 a 14 anos',
+  INFANTO: '15 a 17 anos',
+  JUNIOR: '18 a 20 anos',
+};
+
+export const CATEGORIA_ORDEM_MAP: Record<string, number> = {
+  PRE_MIRIM: 1,
+  MIRIM: 2,
+  INFANTIL: 3,
+  INFANTO: 4,
+  JUNIOR: 5,
+};
+
+export function formatarNomeCategoria(categoria?: string | null): string {
+  if (!categoria) return 'LIVRE';
+  const key = categoria.toUpperCase() as CategoriaIdade;
+  return CATEGORIA_LABEL_MAP[key] || categoria;
+}
 
 export type Genero = 'MASCULINO' | 'FEMININO';
 
@@ -9,6 +41,7 @@ export type RedeEscolar = 'MUNICIPAL' | 'ESTADUAL' | 'PARTICULAR' | 'FEDERAL';
 export type StatusInscricao = 'PENDENTE' | 'VALIDADA' | 'REJEITADA';
 
 export const OPCOES_SERIE_TURMA = [
+  'Educação Infantil (Pré-Escola)',
   '1º Ano (Fundamental)',
   '2º Ano (Fundamental)',
   '3º Ano (Fundamental)',

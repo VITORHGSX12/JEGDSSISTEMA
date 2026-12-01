@@ -143,6 +143,7 @@ export function AbaSumulas({
       const inscs = inscricoes.filter((i) => i.escolaId === esc.id);
       const masc = atls.filter((a) => a.sexo === 'MASCULINO').length;
       const fem = atls.filter((a) => a.sexo === 'FEMININO').length;
+      const preMirim = atls.filter((a) => a.categoriaCalculada === 'PRE_MIRIM').length;
       const mirim = atls.filter((a) => a.categoriaCalculada === 'MIRIM').length;
       const infantil = atls.filter((a) => a.categoriaCalculada === 'INFANTIL').length;
       const infanto = atls.filter((a) => a.categoriaCalculada === 'INFANTO').length;
@@ -152,7 +153,7 @@ export function AbaSumulas({
         (a) => a.semDocumento || a.documentoTipo === 'SEM_DOCUMENTO' || a.documentoNumero === 'SEM DOCUMENTO'
       ).length;
       const semFoto = atls.filter((a) => !a.documentos?.foto3x4).length;
-      return { esc, total: atls.length, masc, fem, mirim, infantil, infanto, junior, conferidos, semDoc, semFoto, equipes: inscs.length };
+      return { esc, total: atls.length, masc, fem, preMirim, mirim, infantil, infanto, junior, conferidos, semDoc, semFoto, equipes: inscs.length };
     });
   }, [escolasOrdenadas, atletas, inscricoes]);
 
@@ -165,6 +166,7 @@ export function AbaSumulas({
     const semDoc = atletas.filter(
       (a) => a.semDocumento || a.documentoTipo === 'SEM_DOCUMENTO' || a.documentoNumero === 'SEM DOCUMENTO'
     ).length;
+    const preMirim = atletas.filter((a) => a.categoriaCalculada === 'PRE_MIRIM').length;
     const mirim = atletas.filter((a) => a.categoriaCalculada === 'MIRIM').length;
     const infantil = atletas.filter((a) => a.categoriaCalculada === 'INFANTIL').length;
     const infanto = atletas.filter((a) => a.categoriaCalculada === 'INFANTO').length;
@@ -190,6 +192,7 @@ export function AbaSumulas({
       fem,
       conferidos,
       semDoc,
+      preMirim,
       mirim,
       infantil,
       infanto,
@@ -218,6 +221,7 @@ export function AbaSumulas({
       'Total Alunos',
       'Masc',
       'Fem',
+      'Pré-Mirim',
       'Mirim',
       'Infantil',
       'Infanto',
@@ -233,6 +237,7 @@ export function AbaSumulas({
         r.total,
         r.masc,
         r.fem,
+        r.preMirim,
         r.mirim,
         r.infantil,
         r.infanto,
@@ -250,6 +255,7 @@ export function AbaSumulas({
       resumoGeralMunicipio.totalAlunos,
       resumoGeralMunicipio.masc,
       resumoGeralMunicipio.fem,
+      resumoGeralMunicipio.preMirim,
       resumoGeralMunicipio.mirim,
       resumoGeralMunicipio.infantil,
       resumoGeralMunicipio.infanto,
@@ -467,7 +473,7 @@ export function AbaSumulas({
                 {resumoGeralMunicipio.totalEquipes}
               </p>
               <p className="text-[10px] text-slate-500 tabular-nums">
-                M:{resumoGeralMunicipio.mirim} · I:{resumoGeralMunicipio.infantil} · IF:{resumoGeralMunicipio.infanto} · J:{resumoGeralMunicipio.junior}
+                PM:{resumoGeralMunicipio.preMirim} · M:{resumoGeralMunicipio.mirim} · I:{resumoGeralMunicipio.infantil} · IF:{resumoGeralMunicipio.infanto} · J:{resumoGeralMunicipio.junior}
               </p>
             </div>
             <div className="rounded-xl bg-[#F4F6F8] p-4 border border-slate-200/70">
@@ -493,6 +499,7 @@ export function AbaSumulas({
                   <th className="px-3 py-2">Escola</th>
                   <th className="px-2 py-2 text-center">Alunos</th>
                   <th className="px-2 py-2 text-center">M / F</th>
+                  <th className="px-2 py-2 text-center">P.Mir</th>
                   <th className="px-2 py-2 text-center">Mir</th>
                   <th className="px-2 py-2 text-center">Inf</th>
                   <th className="px-2 py-2 text-center">Inft</th>
@@ -514,6 +521,7 @@ export function AbaSumulas({
                     <td className="px-2 py-2.5 text-center text-slate-500">
                       {r.masc}/{r.fem}
                     </td>
+                    <td className="px-2 py-2.5 text-center text-slate-500">{r.preMirim}</td>
                     <td className="px-2 py-2.5 text-center text-slate-500">{r.mirim}</td>
                     <td className="px-2 py-2.5 text-center text-slate-500">{r.infantil}</td>
                     <td className="px-2 py-2.5 text-center text-slate-500">{r.infanto}</td>
@@ -561,6 +569,7 @@ export function AbaSumulas({
                   <td className="px-2 py-3 text-center">
                     {resumoGeralMunicipio.masc}/{resumoGeralMunicipio.fem}
                   </td>
+                  <td className="px-2 py-3 text-center">{resumoGeralMunicipio.preMirim}</td>
                   <td className="px-2 py-3 text-center">{resumoGeralMunicipio.mirim}</td>
                   <td className="px-2 py-3 text-center">{resumoGeralMunicipio.infantil}</td>
                   <td className="px-2 py-3 text-center">{resumoGeralMunicipio.infanto}</td>

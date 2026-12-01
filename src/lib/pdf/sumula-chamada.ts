@@ -27,10 +27,11 @@ export interface SumulaOptions {
 }
 
 const ORDEM_FAIXA_ETARIA: Record<string, number> = {
-  MIRIM: 1,
-  INFANTIL: 2,
-  INFANTO: 3,
-  JUNIOR: 4,
+  PRE_MIRIM: 1,
+  MIRIM: 2,
+  INFANTIL: 3,
+  INFANTO: 4,
+  JUNIOR: 5,
 };
 
 const ORDEM_NAIPE: Record<string, number> = {
@@ -39,6 +40,7 @@ const ORDEM_NAIPE: Record<string, number> = {
 };
 
 const DESCRICAO_FAIXA_ETARIA: Record<string, string> = {
+  PRE_MIRIM: 'PRÉ-MIRIM (6 a 8 anos)',
   MIRIM: 'MIRIM (9 a 11 anos)',
   INFANTIL: 'INFANTIL (12 a 14 anos)',
   INFANTO: 'INFANTO (15 a 17 anos)',
@@ -77,11 +79,11 @@ function obterRegraRapidaModalidade(tipo: TipoLayoutModalidade, categoria: strin
   const cat = (categoria || '').toUpperCase();
   switch (tipo) {
     case 'FUTSAL':
-      return cat === 'MIRIM'
-        ? 'Regulamento: 2x10 min (cron. parado) • Obrigatorio 1/4 do jogo (Mirim/Infantil) • Vit. 3 / Emp. 1 / Der. 0 • W.O.: 15 min (1x0)'
+      return cat === 'PRE_MIRIM' || cat === 'MIRIM'
+        ? 'Regulamento: 2x10 min (cron. parado) • Obrigatorio 1/4 do jogo (Pré-Mirim/Mirim/Infantil) • Vit. 3 / Emp. 1 / Der. 0 • W.O.: 15 min (1x0)'
         : 'Regulamento: 2x15 min (cron. parado) • Obrigatorio 1/4 do jogo (Infantil) • Vit. 3 / Emp. 1 / Der. 0 • W.O.: 15 min (1x0)';
     case 'FUTEBOL':
-      return cat === 'MIRIM' || cat === 'INFANTIL'
+      return cat === 'PRE_MIRIM' || cat === 'MIRIM' || cat === 'INFANTIL'
         ? 'Regulamento: 2x20 min (cron. corrido, s/ intervalo) • Ate 20 inscritos • Vit. 3 / Emp. 1 / Der. 0 • W.O.: 15 min (1x0)'
         : 'Regulamento: 2x30 min (cron. corrido, s/ intervalo) • Ate 20 inscritos • Vit. 3 / Emp. 1 / Der. 0 • W.O.: 15 min (1x0)';
     case 'BEACH':
@@ -169,7 +171,7 @@ export class SumulaChamadaService {
     const escolaFiltro = options?.escolaFiltro;
     const ocultarColunaEscola = !!escolaFiltro;
     const tipoMod = detectarTipoModalidade(modalidadeNome);
-    const futsalComUmQuarto = tipoMod === 'FUTSAL' && (categoria.toUpperCase() === 'MIRIM' || categoria.toUpperCase() === 'INFANTIL');
+    const futsalComUmQuarto = tipoMod === 'FUTSAL' && (categoria.toUpperCase() === 'PRE_MIRIM' || categoria.toUpperCase() === 'MIRIM' || categoria.toUpperCase() === 'INFANTIL');
 
     let currentY = 8;
 
@@ -1537,7 +1539,7 @@ export class SumulaChamadaService {
       doc.setFontSize(7.6);
       doc.setTextColor(255, 240, 196);
       doc.text(
-        'ORGANIZAÇÃO OFICIAL: POR ESCOLA  →  MODALIDADE  →  FAIXA ETÁRIA (MIRIM, INFANTIL, INFANTO, JUNIOR)',
+        'ORGANIZAÇÃO OFICIAL: POR ESCOLA  →  MODALIDADE  →  FAIXA ETÁRIA (PRÉ-MIRIM, MIRIM, INFANTIL, INFANTO, JUNIOR)',
         pageWidth / 2,
         y + 20.2,
         { align: 'center' }
@@ -2007,7 +2009,7 @@ export class SumulaChamadaService {
         doc.setFontSize(7.5);
         doc.setTextColor(255, 240, 196);
         doc.text(
-          'ORGANIZAÇÃO: MODALIDADE  →  FAIXA ETÁRIA (MIRIM, INFANTIL, INFANTO, JUNIOR)  →  NAIPE',
+          'ORGANIZAÇÃO: MODALIDADE  →  FAIXA ETÁRIA (PRÉ-MIRIM, MIRIM, INFANTIL, INFANTO, JUNIOR)  →  NAIPE',
           pageWidth / 2,
           y + 20.2,
           { align: 'center' }

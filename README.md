@@ -7,6 +7,7 @@
 ## 📋 Regras Oficiais do Evento
 
 ### 1. Categorias por Idade (Data de Referência: 31/12/2026)
+- **Pré-Mirim**: 6 a 8 anos (nascidos de 01/01/2018 a 31/12/2020)
 - **Mirim**: 9 a 11 anos (nascidos de 01/01/2015 a 31/12/2017)
 - **Infantil**: 12 a 14 anos (nascidos de 01/01/2012 a 31/12/2014)
 - **Infanto**: 15 a 17 anos (nascidos de 01/01/2009 a 31/12/2011)
@@ -14,16 +15,16 @@
 
 ### 2. Matriz Estrita Modalidade × Categoria × Sexo
 
-| Modalidade | Mirim | Infantil | Infanto | Junior | Regras e Limites |
-|---|---|---|---|---|---|
-| **Atletismo** | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | Máx 2 provas por atleta (Mirim: 75m, 100m; Infantil: 75m, 100m, 200m, salto; Infanto/Junior: 100m, 200m, 400m, 1000m, salto) |
-| **Xadrez** | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | Sistema Suíço (máx 4 atletas por escola) |
-| **Futsal** | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | Máximo 10 atletas inscritos por equipe |
-| **Queimada** | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | Mínimo 8 atletas inscritos por equipe |
-| **Futebol de Campo** | Apenas MASC | Apenas MASC | Apenas MASC | Apenas MASC | Máximo 20 atletas no elenco |
-| **Voleibol** | ❌ Não existe | Apenas MASC | Apenas MASC | Apenas MASC | Exclusivo Masculino (máx 12 atletas) |
-| **Beach Soccer** | ❌ Não existe | Apenas MASC | Apenas MASC | Apenas MASC | Exclusivo Masculino na areia (máx 12 atletas) |
-| **Tênis de Mesa** | ❌ Não existe | Apenas MASC | Apenas MASC | Apenas MASC | Exclusivo Masculino (máx 4 atletas) |
+| Modalidade | Pré-Mirim | Mirim | Infantil | Infanto | Junior | Regras e Limites |
+|---|---|---|---|---|---|---|
+| **Atletismo** | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | Máx 2 provas por atleta (Pré-Mirim/Mirim: 75m, 100m; Infantil: 75m, 100m, 200m, salto; Infanto/Junior: 100m, 200m, 400m, 1000m, salto) |
+| **Xadrez** | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | Sistema Suíço (máx 4 atletas por escola) |
+| **Futsal** | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | Máximo 10 atletas inscritos por equipe |
+| **Queimada** | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | 8 atletas inscritos por equipe |
+| **Futebol de Campo** | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | FEM / MASC | Min 12 / Máx 22 atletas no elenco |
+| **Voleibol** | ❌ Não existe | ❌ Não existe | Apenas MASC | Apenas MASC | Apenas MASC | Exclusivo Masculino (máx 12 atletas) |
+| **Beach Soccer** | ❌ Não existe | ❌ Não existe | Apenas MASC | Apenas MASC | Apenas MASC | Exclusivo Masculino na areia (máx 10 atletas) |
+| **Tênis de Mesa** | ❌ Não existe | ❌ Não existe | Apenas MASC | Apenas MASC | Apenas MASC | Exclusivo Masculino (máx 4 atletas) |
 
 ### 3. Prazos Oficiais e Datas dos Jogos
 

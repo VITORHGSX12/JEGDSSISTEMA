@@ -20,6 +20,13 @@ console.log('--- INICIANDO TESTES DE REGRAS DE NEGÓCIO DO JEGDS 2026 ---\n');
 
 // 1. TESTE DE CÁLCULO DE CATEGORIAS POR DATA DE NASCIMENTO (Ref: 31/12/2026)
 console.log('1. Testes de Cálculo de Categorias:');
+// Pré-Mirim: 6 a 8 anos (Nascidos entre 2018 e 2020)
+const resPreMirim8 = JegdsRulesService.calcularCategoria('2018-05-10');
+assert(resPreMirim8.categoria === 'PRE_MIRIM', 'Nascido em 2018 deve ser PRE_MIRIM (8 anos)');
+
+const resPreMirim6 = JegdsRulesService.calcularCategoria('2020-12-31');
+assert(resPreMirim6.categoria === 'PRE_MIRIM', 'Nascido em 2020 deve ser PRE_MIRIM (6 anos)');
+
 // Mirim: 9 a 11 anos (Nascidos entre 2015 e 2017)
 const resMirim = JegdsRulesService.calcularCategoria('2015-05-10');
 assert(resMirim.categoria === 'MIRIM', 'Nascido em 2015 deve ser MIRIM (11 anos)');
@@ -39,9 +46,9 @@ assert(resInfanto.categoria === 'INFANTO', 'Nascido em 2010 deve ser INFANTO (16
 const resJunior = JegdsRulesService.calcularCategoria('2007-02-15');
 assert(resJunior.categoria === 'JUNIOR', 'Nascido em 2007 deve ser JUNIOR (19 anos)');
 
-// Fora da faixa (Menor que 9 ou Maior que 20)
-const resMuitoNovo = JegdsRulesService.calcularCategoria('2019-01-01');
-assert(resMuitoNovo.categoria === null, 'Nascido em 2019 (7 anos) deve retornar null / fora da faixa');
+// Fora da faixa (Menor que 6 ou Maior que 20)
+const resMuitoNovo = JegdsRulesService.calcularCategoria('2021-01-01');
+assert(resMuitoNovo.categoria === null, 'Nascido em 2021 (5 anos) deve retornar null / fora da faixa');
 
 const resMuitoVelho = JegdsRulesService.calcularCategoria('2004-01-01');
 assert(resMuitoVelho.categoria === null, 'Nascido em 2004 (22 anos) deve retornar null / fora da faixa');
@@ -49,7 +56,19 @@ assert(resMuitoVelho.categoria === null, 'Nascido em 2004 (22 anos) deve retorna
 // 2. TESTE DA MATRIZ MODALIDADE X CATEGORIA X SEXO
 console.log('\n2. Testes da Matriz Restrita:');
 
-// Voleibol, Beach Soccer e Tênis de Mesa NÃO existem para Mirim
+// Voleibol, Beach Soccer e Tênis de Mesa NÃO existem para Pré-Mirim nem Mirim
+assert(
+  !JegdsRulesService.validarMatriz('voleibol', 'PRE_MIRIM', 'MASCULINO').valido,
+  'Voleibol Pré-Mirim deve ser BLOQUEADO'
+);
+assert(
+  !JegdsRulesService.validarMatriz('beach_soccer', 'PRE_MIRIM', 'MASCULINO').valido,
+  'Beach Soccer Pré-Mirim deve ser BLOQUEADO'
+);
+assert(
+  !JegdsRulesService.validarMatriz('tenis_mesa', 'PRE_MIRIM', 'MASCULINO').valido,
+  'Tênis de Mesa Pré-Mirim deve ser BLOQUEADO'
+);
 assert(
   !JegdsRulesService.validarMatriz('voleibol', 'MIRIM', 'MASCULINO').valido,
   'Voleibol Mirim deve ser BLOQUEADO'
@@ -111,7 +130,7 @@ assert(
 
 // Modalidades em ambos os sexos: Futsal, Queimada, Xadrez, Atletismo, Futebol de Campo
 const modalidadesAmbosSexos: ModalidadeCodigoJEGDS[] = ['futsal', 'queimada', 'xadrez', 'atletismo', 'futebol_campo'];
-const categoriasTodas: CategoriaEtariaJEGDS[] = ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
+const categoriasTodas: CategoriaEtariaJEGDS[] = ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
 
 for (const mod of modalidadesAmbosSexos) {
   for (const cat of categoriasTodas) {
@@ -129,6 +148,14 @@ for (const mod of modalidadesAmbosSexos) {
 // 3. TESTE DE LIMITES DE PROVAS DE ATLETISMO
 console.log('\n3. Testes de Provas de Atletismo:');
 // Máximo 2 provas
+assert(
+  JegdsRulesService.validarProvasAtletismo('PRE_MIRIM', ['75m', '100m']).valido,
+  '2 provas permitidas em Pré-Mirim (75m e 100m) deve ser VÁLIDO'
+);
+assert(
+  !JegdsRulesService.validarProvasAtletismo('PRE_MIRIM', ['salto']).valido,
+  'Salto para categoria Pré-Mirim deve ser BLOQUEADO (só 75m e 100m)'
+);
 assert(
   JegdsRulesService.validarProvasAtletismo('MIRIM', ['75m', '100m']).valido,
   '2 provas permitidas em Mirim (75m e 100m) deve ser VÁLIDO'

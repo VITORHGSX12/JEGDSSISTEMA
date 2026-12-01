@@ -49,10 +49,11 @@ interface PainelTabelasChaveamentoPublicoProps {
 
 const ORDEM_FASES = ['OITAVAS', 'QUARTAS', 'SEMIFINAL', 'FINAL'];
 const ORDEM_CATS: Record<string, number> = {
-  MIRIM: 1,
-  INFANTIL: 2,
-  INFANTO: 3,
-  JUNIOR: 4,
+  PRE_MIRIM: 1,
+  MIRIM: 2,
+  INFANTIL: 3,
+  INFANTO: 4,
+  JUNIOR: 5,
 };
 
 function isTbd(id?: string | null): boolean {
@@ -404,6 +405,7 @@ export function PainelTabelasChaveamentoPublico({
                 className="w-full px-3 py-2 rounded-xl bg-[#F7F9F8] border border-[#DCE5DF] text-xs font-semibold text-[#17221D] focus:outline-none focus:border-[#0B4F35]"
               >
                 <option value="TODAS">Todas as Categorias</option>
+                <option value="PRE_MIRIM">Pré-Mirim (6–8 anos)</option>
                 <option value="MIRIM">Mirim (9–11 anos)</option>
                 <option value="INFANTIL">Infantil (12–14 anos)</option>
                 <option value="INFANTO">Infanto (15–17 anos)</option>

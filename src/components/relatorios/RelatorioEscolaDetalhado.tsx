@@ -427,6 +427,7 @@ export function RelatorioEscolaDetalhado({
               className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white text-[#0F2540]"
             >
               <option value="TODAS">Categorias</option>
+              <option value="PRE_MIRIM">Pré-Mirim</option>
               <option value="MIRIM">Mirim</option>
               <option value="INFANTIL">Infantil</option>
               <option value="INFANTO">Infanto</option>

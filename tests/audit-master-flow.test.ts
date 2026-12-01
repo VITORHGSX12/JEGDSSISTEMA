@@ -180,6 +180,9 @@ async function runMasterAudit() {
   console.log('📌 ETAPA 3: TESTES DAS REGRAS OFICIAIS POR MODALIDADE, CATEGORIA E SEXO');
 
   // 3.1 Categorias Etárias Oficiais
+  const catPreMirim = JegdsRulesService.calcularCategoria('2019-06-15'); // 7 anos em 2026
+  assert(catPreMirim.categoria === 'PRE_MIRIM' && catPreMirim.idade === 7, 'Regra Etária: Nascido em 2019 é PRE_MIRIM (7 anos)');
+
   const catMirim = JegdsRulesService.calcularCategoria('2016-06-15'); // 10 anos em 2026
   assert(catMirim.categoria === 'MIRIM' && catMirim.idade === 10, 'Regra Etária: Nascido em 2016 é MIRIM (10 anos)');
 
@@ -192,8 +195,8 @@ async function runMasterAudit() {
   const catJunior = JegdsRulesService.calcularCategoria('2007-11-05'); // 19 anos em 2026
   assert(catJunior.categoria === 'JUNIOR' && catJunior.idade === 19, 'Regra Etária: Nascido em 2007 é JUNIOR (19 anos)');
 
-  const catForaFaixaMenor = JegdsRulesService.calcularCategoria('2019-01-01'); // 7 anos
-  assert(catForaFaixaMenor.categoria === null, 'Bloqueio de Idade: Menor de 9 anos (nascido 2019) é BLOQUEADO');
+  const catForaFaixaMenor = JegdsRulesService.calcularCategoria('2021-01-01'); // 5 anos
+  assert(catForaFaixaMenor.categoria === null, 'Bloqueio de Idade: Menor de 6 anos (nascido 2021) é BLOQUEADO');
 
   const catForaFaixaMaior = JegdsRulesService.calcularCategoria('2003-01-01'); // 23 anos
   assert(catForaFaixaMaior.categoria === null, 'Bloqueio de Idade: Maior de 20 anos (nascido 2003) é BLOQUEADO');

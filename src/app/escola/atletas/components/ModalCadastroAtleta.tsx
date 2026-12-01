@@ -277,7 +277,7 @@ export function ModalCadastroAtleta({
                     </div>
                   ) : (
                     <p className="mt-1 text-[11px] font-medium text-amber-700">
-                      Fora da faixa oficial (9 a 20 anos)
+                      Fora da faixa oficial (6 a 20 anos)
                     </p>
                   )}
                 </div>
@@ -374,6 +374,11 @@ export function ModalCadastroAtleta({
                     onChange={(e) => setSerieTurma(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg bg-slate-50/50 border border-slate-200 text-slate-900 text-xs sm:text-sm font-medium focus:bg-white focus:outline-none focus:border-emerald-600 transition-colors cursor-pointer"
                   >
+                    <optgroup label="Educação Infantil">
+                      {OPCOES_SERIE_TURMA.filter(s => s.includes('Infantil')).map(s => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </optgroup>
                     <optgroup label="Ensino Fundamental">
                       {OPCOES_SERIE_TURMA.filter(s => s.includes('Fundamental')).map(s => (
                         <option key={s} value={s}>{s}</option>

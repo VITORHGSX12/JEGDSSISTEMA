@@ -309,7 +309,7 @@ export default function EscolaDashboardPage() {
     }
 
     if (!catCalc.categoria) {
-      alert('A data de nascimento informada está fora da faixa etária oficial do JEGDS (9 a 20 anos).');
+      alert('A data de nascimento informada está fora da faixa etária oficial do JEGDS (6 a 20 anos).');
       return;
     }
 
@@ -997,6 +997,7 @@ export default function EscolaDashboardPage() {
                 className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:border-emerald-600 cursor-pointer"
               >
                 <option value="TODAS">Todas Categorias</option>
+                <option value="PRE_MIRIM">Pré-Mirim (6-8)</option>
                 <option value="MIRIM">Mirim (9-11)</option>
                 <option value="INFANTIL">Infantil (12-14)</option>
                 <option value="INFANTO">Infanto (15-17)</option>

@@ -88,7 +88,7 @@ async function main() {
       minAtletas: 8,
       maxAtletas: 8,
       maxProvasPorAtleta: 1,
-      descricao: 'Dinâmica de 8 atletas em quadra. Todas as 4 categorias (Fem e Masc).'
+      descricao: 'Dinâmica de 8 atletas em quadra. Todas as 5 categorias (Pré-Mirim a Júnior, Fem e Masc).'
     },
     {
       codigo: 'tenis_mesa',
@@ -111,7 +111,7 @@ async function main() {
       maxAtletas: 8,
       maxProvasPorAtleta: 2,
       provasDisponiveis: ['75m', '100m', '200m', '400m', '1000m', 'salto'],
-      descricao: 'Máx 2 provas por atleta. Mirim, Infantil, Infanto e Junior (Fem e Masc).'
+      descricao: 'Máx 2 provas por atleta. Pré-Mirim, Mirim, Infantil, Infanto e Junior (Fem e Masc).'
     },
     {
       codigo: 'beach_soccer',
@@ -133,7 +133,7 @@ async function main() {
       minAtletas: 5,
       maxAtletas: 10,
       maxProvasPorAtleta: 1,
-      descricao: 'Máximo 10 atletas inscritos por equipe/categoria/sexo.'
+      descricao: 'Máximo 10 atletas inscritos por equipe/categoria/sexo (Pré-Mirim a Júnior).'
     },
     {
       codigo: 'xadrez',
@@ -144,7 +144,7 @@ async function main() {
       minAtletas: 1,
       maxAtletas: 4,
       maxProvasPorAtleta: 1,
-      descricao: 'Disputa em Sistema Suíço em todas as categorias (Fem e Masc).'
+      descricao: 'Disputa em Sistema Suíço em todas as categorias (Pré-Mirim a Júnior, Fem e Masc).'
     },
     {
       codigo: 'futebol_campo',
@@ -155,7 +155,7 @@ async function main() {
       minAtletas: 12,
       maxAtletas: 22,
       maxProvasPorAtleta: 1,
-      descricao: 'Até 2 equipes por escola (até 44 atletas no total). Min 12 e Max 22 atletas por equipe.'
+      descricao: 'Até 2 equipes por escola (até 44 atletas no total). Min 12 e Max 22 atletas por equipe (Pré-Mirim a Júnior).'
     },
     {
       codigo: 'voleibol',

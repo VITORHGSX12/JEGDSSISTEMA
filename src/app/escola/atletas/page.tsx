@@ -300,7 +300,7 @@ export default function EscolaAtletasPage() {
     }
 
     if (!catCalc.categoria) {
-      alert('A data de nascimento informada está fora da faixa etária oficial do JEGDS 2026 (9 a 20 anos: nascidos entre 2006 e 2017).');
+      alert('A data de nascimento informada está fora da faixa etária oficial do JEGDS 2026 (6 a 20 anos: nascidos entre 2006 e 2020).');
       return;
     }
 
@@ -433,7 +433,7 @@ export default function EscolaAtletasPage() {
   });
 
   const gruposEscolaAtletas = useMemo(() => {
-    const ordemCat = ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
+    const ordemCat = ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
     const naipes = ['FEMININO', 'MASCULINO'];
     const result: {
       categoria: string;
@@ -448,7 +448,7 @@ export default function EscolaAtletasPage() {
           .filter(a => a.categoriaCalculada === cat && a.sexo === sexo)
           .sort((a, b) => a.nomeCompleto.localeCompare(b.nomeCompleto));
         if (doGrupo.length > 0) {
-          const faixa = cat === 'MIRIM' ? '9 a 11 anos' : cat === 'INFANTIL' ? '12 a 14 anos' : cat === 'INFANTO' ? '15 a 17 anos' : '18 a 20 anos';
+          const faixa = cat === 'PRE_MIRIM' ? '6 a 8 anos' : cat === 'MIRIM' ? '9 a 11 anos' : cat === 'INFANTIL' ? '12 a 14 anos' : cat === 'INFANTO' ? '15 a 17 anos' : '18 a 20 anos';
           result.push({ categoria: cat, sexo, faixa, atletas: doGrupo });
         }
       });
@@ -632,6 +632,7 @@ export default function EscolaAtletasPage() {
             className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-medium focus:outline-none focus:border-emerald-600 focus:bg-white cursor-pointer"
           >
             <option value="TODOS">Todas Categorias</option>
+            <option value="PRE_MIRIM">Pré-Mirim (6 a 8)</option>
             <option value="MIRIM">Mirim (9 a 11)</option>
             <option value="INFANTIL">Infantil (12 a 14)</option>
             <option value="INFANTO">Infanto (15 a 17)</option>

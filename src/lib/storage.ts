@@ -216,9 +216,25 @@ export class JegdStorage {
         let updatedMods = false;
         const newMods = storedMods.map(sm => {
           const official = MODALIDADES_OFICIAIS_JEGDS.find(m => m.codigo === sm.codigo);
-          if (official && (sm.maxAtletas !== official.maxAtletas || sm.minAtletas !== official.minAtletas)) {
+          if (
+            official &&
+            (
+              sm.maxAtletas !== official.maxAtletas ||
+              sm.minAtletas !== official.minAtletas ||
+              JSON.stringify(sm.categoriasPermitidas) !== JSON.stringify(official.categoriasPermitidas) ||
+              sm.descricao !== official.descricao
+            )
+          ) {
             updatedMods = true;
-            return { ...sm, minAtletas: official.minAtletas, maxAtletas: official.maxAtletas };
+            return {
+              ...sm,
+              minAtletas: official.minAtletas,
+              maxAtletas: official.maxAtletas,
+              categoriasPermitidas: official.categoriasPermitidas,
+              sexosPermitidos: official.sexosPermitidos,
+              provasDisponiveis: official.provasDisponiveis,
+              descricao: official.descricao,
+            };
           }
           return sm;
         });
@@ -1164,7 +1180,7 @@ export class JegdStorage {
     const rawEsc = localStorage.getItem(STORAGE_KEYS.ESCOLAS);
     const escolas: Escola[] = rawEsc ? JSON.parse(rawEsc) : ESCOLAS_GONCALVES_DIAS;
 
-    const categorias: CategoriaIdade[] = ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
+    const categorias: CategoriaIdade[] = ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
     const sexos: Genero[] = ['FEMININO', 'MASCULINO'];
 
     let atletasAjustados = 0;

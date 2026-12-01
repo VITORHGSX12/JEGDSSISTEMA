@@ -63,10 +63,11 @@ interface EquipeModalInfo {
 }
 
 const ORDEM_CATEGORIAS: Record<string, number> = {
-  MIRIM: 1,
-  INFANTIL: 2,
-  INFANTO: 3,
-  JUNIOR: 4,
+  PRE_MIRIM: 1,
+  MIRIM: 2,
+  INFANTIL: 3,
+  INFANTO: 4,
+  JUNIOR: 5,
 };
 
 const ETAPAS_DIA_CONFIG = [
@@ -795,6 +796,7 @@ export default function EventosDoDiaPage() {
               className="px-3 py-2 rounded-xl bg-[#F7F9F8] border border-[#E2EAE5] text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#00A878]"
             >
               <option value="TODAS">Todas Faixas Etárias</option>
+              <option value="PRE_MIRIM">Pré-Mirim (6–8)</option>
               <option value="MIRIM">Mirim (9–11)</option>
               <option value="INFANTIL">Infantil (12–14)</option>
               <option value="INFANTO">Infanto (15–17)</option>

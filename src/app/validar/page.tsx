@@ -615,7 +615,7 @@ export default function CrachaGuiaPage() {
               <span>Prevenção de Fraudes de Idade</span>
             </div>
             <p className="text-xs text-[#68756E] leading-relaxed">
-              Blindagem completa da integridade das categorias (Mirim, Infantil, Infanto e Júnior).
+              Blindagem completa da integridade das categorias (Pré-Mirim, Mirim, Infantil, Infanto e Júnior).
             </p>
           </div>
         </div>

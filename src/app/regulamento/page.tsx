@@ -41,13 +41,13 @@ export default function RegulamentoPage() {
   const apendicesTecnicos = [
     {
       id: 'atletismo',
-      titulo: 'Apêndice I • Atletismo (Mirim, Infantil, Infanto e Júnior)',
+      titulo: 'Apêndice I • Atletismo (Pré-Mirim, Mirim, Infantil, Infanto e Júnior)',
       regras: [
         'Regras da IAAF e CBAt aplicadas com adaptações aos JEGDs.',
         'Cada escola pode inscrever até 02 (dois) atletas por prova individual.',
         'Cada estudante-atleta pode participar de no máximo 02 (duas) provas individuais.',
         'Categorias e Provas Permitidas:',
-        '• Mirim: 75m e 100m rasos.',
+        '• Pré-Mirim e Mirim: 75m e 100m rasos.',
         '• Infantil: 75m, 100m, 200m rasos e Salto em Distância.',
         '• Infanto: 100m, 200m, 400m rasos e Salto em Distância.',
         '• Júnior: 100m, 200m, 400m, 1.000m e Salto em Distância.',
@@ -56,12 +56,12 @@ export default function RegulamentoPage() {
     },
     {
       id: 'futebol',
-      titulo: 'Apêndice II • Futebol de Campo (Mirim, Infantil, Infanto e Júnior)',
+      titulo: 'Apêndice II • Futebol de Campo (Pré-Mirim, Mirim, Infantil, Infanto e Júnior)',
       regras: [
         'Regras da FIFA / CBF aplicadas ao regulamento escolar.',
         'Elenco: Até 20 (vinte) atletas inscritos por equipe.',
         'Tempos de Jogo (sem intervalo entre tempos):',
-        '• Mirim e Infantil: 2 tempos de 20 minutos (cronômetro corrido).',
+        '• Pré-Mirim, Mirim e Infantil: 2 tempos de 20 minutos (cronômetro corrido).',
         '• Infanto e Júnior: 2 tempos de 30 minutos (cronômetro corrido).',
         'Pontuação: Vitória = 3 pts | Empate = 1 pt | Derrota = 0 pt.',
         'Tolerância de WxO: 15 minutos (apenas no primeiro jogo da rodada). Placar de 1 x 0.',
@@ -72,21 +72,21 @@ export default function RegulamentoPage() {
     },
     {
       id: 'futsal',
-      titulo: 'Apêndice III • Futsal (Mirim, Infantil, Infanto e Júnior)',
+      titulo: 'Apêndice III • Futsal (Pré-Mirim, Mirim, Infantil, Infanto e Júnior)',
       regras: [
         'Regras da FIFA / CBFS / Federação de Futsal do Maranhão (FEFUSMA).',
         'Elenco: 10 (dez) atletas por equipe.',
         'Tempos de Jogo (cronômetro parado com bola fora):',
-        '• Mirim: 2 tempos de 10 minutos.',
+        '• Pré-Mirim e Mirim: 2 tempos de 10 minutos.',
         '• Infantil, Infanto e Júnior: 2 tempos de 15 minutos.',
-        'Regra de Participação Obrigatória: Nas categorias Mirim e Infantil, todos os atletas relacionados devem obrigatoriamente jogar pelo menos 1/4 do tempo da partida.',
+        'Regra de Participação Obrigatória: Nas categorias Pré-Mirim, Mirim e Infantil, todos os atletas relacionados devem obrigatoriamente jogar pelo menos 1/4 do tempo da partida.',
         'Pontuação: Vitória = 3 pts | Empate = 1 pt | Derrota = 0 pt.',
         'Suspensão automática de 1 jogo para cartão vermelho (expulsão).'
       ]
     },
     {
       id: 'queimada',
-      titulo: 'Apêndice IV • Queimada (Mirim, Infantil, Infanto e Júnior)',
+      titulo: 'Apêndice IV • Queimada (Pré-Mirim, Mirim, Infantil, Infanto e Júnior)',
       regras: [
         'Elenco: 08 (oito) atletas em campo.',
         'Considerado Queimado: Jogador atingido pela bola no corpo que tocar o chão antes do domínio; jogador que sair dos limites da quadra.',
@@ -242,6 +242,19 @@ export default function RegulamentoPage() {
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 pt-2">
+              <div className="bg-[#F7F9F8] border border-[#E2EAE5] rounded-2xl p-4 sm:p-5 space-y-1 sm:col-span-2">
+                <span className="text-[10px] sm:text-xs font-black text-emerald-700 uppercase tracking-wider">
+                  Categoria Pré-Mirim
+                </span>
+                <p className="text-2xl sm:text-3xl font-black text-[#17221D]">6 a 8 anos</p>
+                <p className="text-xs sm:text-sm text-[#17221D] font-bold">
+                  Nascidos entre: <span className="text-[#087A5B]">01/01/2018 e 31/12/2020</span>
+                </p>
+                <p className="text-[11px] sm:text-xs text-[#4B5563] mt-1">
+                  Modalidades (Masc e Fem): Atletismo (75m e 100m), Xadrez, Futsal, Queimada e Futebol de Campo.
+                </p>
+              </div>
+
               <div className="bg-[#F7F9F8] border border-[#E2EAE5] rounded-2xl p-4 sm:p-5 space-y-1">
                 <span className="text-[10px] sm:text-xs font-black text-[#087A5B] uppercase tracking-wider">
                   Categoria Mirim

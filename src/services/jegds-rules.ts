@@ -1,4 +1,4 @@
-export type CategoriaEtariaJEGDS = 'MIRIM' | 'INFANTIL' | 'INFANTO' | 'JUNIOR';
+export type CategoriaEtariaJEGDS = 'PRE_MIRIM' | 'MIRIM' | 'INFANTIL' | 'INFANTO' | 'JUNIOR';
 export type SexoJEGDS = 'MASCULINO' | 'FEMININO';
 export type ModalidadeCodigoJEGDS =
   | 'atletismo'
@@ -91,6 +91,7 @@ export const MODALIDADES_JEGDS: Record<ModalidadeCodigoJEGDS, ModalidadeInfo> = 
 };
 
 export const PROVAS_ATLETISMO_POR_CATEGORIA: Record<CategoriaEtariaJEGDS, string[]> = {
+  PRE_MIRIM: ['75m', '100m'],
   MIRIM: ['75m', '100m'],
   INFANTIL: ['75m', '100m', '200m', 'salto'],
   INFANTO: ['100m', '200m', '400m', '1000m', 'salto'],
@@ -123,7 +124,9 @@ export class JegdsRulesService {
       idade--;
     }
 
-    if (idade >= 9 && idade <= 11) {
+    if (idade >= 6 && idade <= 8) {
+      return { categoria: 'PRE_MIRIM', idade, mensagem: `Pré-Mirim (${idade} anos em 31/12/2026)` };
+    } else if (idade >= 9 && idade <= 11) {
       return { categoria: 'MIRIM', idade, mensagem: `Mirim (${idade} anos em 31/12/2026)` };
     } else if (idade >= 12 && idade <= 14) {
       return { categoria: 'INFANTIL', idade, mensagem: `Infantil (${idade} anos em 31/12/2026)` };
@@ -135,7 +138,7 @@ export class JegdsRulesService {
       return {
         categoria: null,
         idade,
-        mensagem: `Idade (${idade} anos) fora da faixa permitida pelo JEGDS 2026 (9 a 20 anos).`
+        mensagem: `Idade (${idade} anos) fora da faixa permitida pelo JEGDS 2026 (6 a 20 anos).`
       };
     }
   }
@@ -149,13 +152,14 @@ export class JegdsRulesService {
     categoria: CategoriaEtariaJEGDS,
     sexo: SexoJEGDS
   ): { valido: boolean; erro?: string } {
-    // Regra 1: Modalidades que não existem para a categoria Mirim
-    const modalidadesSemMirim: ModalidadeCodigoJEGDS[] = ['voleibol', 'beach_soccer', 'tenis_mesa'];
-    if (categoria === 'MIRIM' && modalidadesSemMirim.includes(modalidade)) {
+    // Regra 1: Modalidades que não existem para as categorias Pré-Mirim e Mirim
+    const modalidadesSemPreMirimOuMirim: ModalidadeCodigoJEGDS[] = ['voleibol', 'beach_soccer', 'tenis_mesa'];
+    if ((categoria === 'PRE_MIRIM' || categoria === 'MIRIM') && modalidadesSemPreMirimOuMirim.includes(modalidade)) {
       const nomeMod = MODALIDADES_JEGDS[modalidade]?.nome || modalidade;
+      const nomeCat = categoria === 'PRE_MIRIM' ? 'Pré-Mirim' : 'Mirim';
       return {
         valido: false,
-        erro: `A modalidade ${nomeMod} não existe para a categoria Mirim. É permitida apenas a partir do Infantil (12 anos).`
+        erro: `A modalidade ${nomeMod} não existe para a categoria ${nomeCat}. É permitida apenas a partir do Infantil (12 anos).`
       };
     }
 

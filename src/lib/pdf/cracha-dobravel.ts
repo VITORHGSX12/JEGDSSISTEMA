@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
-import { Escola, Atleta } from '@/types/jegd';
+import { Escola, Atleta, formatarNomeCategoria } from '@/types/jegd';
 import { criarDocumentoA4, CORES_JEGD, carregarImagemBase64, ajustarFonte, abrirPdfNovaGuia } from './pdf-types';
 
 export class CrachaDobravelService {
@@ -138,7 +138,7 @@ export class CrachaDobravelService {
     doc.text(nomeEscolaTratado, x + wHalf / 2, y + 54.6, { align: 'center', maxWidth: 60 });
 
     // Pílula / Badge da Categoria & Sexo
-    const pillW = 36;
+    const pillW = 40;
     const pillH = 5.4;
     const pillX = x + (wHalf - pillW) / 2;
     const pillY = y + 57.2;
@@ -146,8 +146,8 @@ export class CrachaDobravelService {
     doc.roundedRect(pillX, pillY, pillW, pillH, 1.2, 1.2, 'F');
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.2);
-    const catSexo = `${atleta.categoriaCalculada || 'LIVRE'} • ${atleta.sexo === 'FEMININO' ? 'FEM' : 'MASC'}`;
+    doc.setFontSize(6.0);
+    const catSexo = `${formatarNomeCategoria(atleta.categoriaCalculada).toUpperCase()} • ${atleta.sexo === 'FEMININO' ? 'FEM' : 'MASC'}`;
     doc.text(catSexo, x + wHalf / 2, pillY + 3.8, { align: 'center' });
 
     // Modalidade(s)
@@ -467,10 +467,11 @@ export class CrachaDobravelService {
     const brasaoBase64 = await this.getBrasaoBase64();
 
     const ordemCategorias: Record<string, number> = {
-      MIRIM: 1,
-      INFANTIL: 2,
-      INFANTO: 3,
-      JUNIOR: 4
+      PRE_MIRIM: 1,
+      MIRIM: 2,
+      INFANTIL: 3,
+      INFANTO: 4,
+      JUNIOR: 5
     };
 
     const atletasOrdenados = [...atletas].sort((a, b) => {
@@ -545,10 +546,11 @@ export class CrachaDobravelService {
     const brasaoBase64 = await this.getBrasaoBase64();
 
     const ordemCategorias: Record<string, number> = {
-      MIRIM: 1,
-      INFANTIL: 2,
-      INFANTO: 3,
-      JUNIOR: 4
+      PRE_MIRIM: 1,
+      MIRIM: 2,
+      INFANTIL: 3,
+      INFANTO: 4,
+      JUNIOR: 5
     };
 
     const atletasOrdenados = [...atletas].sort((a, b) => {

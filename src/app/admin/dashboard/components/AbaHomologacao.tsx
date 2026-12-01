@@ -45,10 +45,11 @@ interface AbaHomologacaoProps {
 }
 
 const ORDEM_CAT: Record<string, number> = {
-  MIRIM: 1,
-  INFANTIL: 2,
-  INFANTO: 3,
-  JUNIOR: 4,
+  PRE_MIRIM: 1,
+  MIRIM: 2,
+  INFANTIL: 3,
+  INFANTO: 4,
+  JUNIOR: 5,
 };
 
 const ETAPAS_FILTRO = [

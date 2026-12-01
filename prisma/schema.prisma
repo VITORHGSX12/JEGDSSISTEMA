@@ -25,6 +25,7 @@ enum DocumentoTipo {
 }
 
 enum CategoriaEtaria {
+  PRE_MIRIM // 6 a 8 anos
   MIRIM     // 9 a 11 anos
   INFANTIL  // 12 a 14 anos
   INFANTO   // 15 a 17 anos
@@ -267,7 +268,7 @@ model PartidaEvento {
   numeroJogo       Int?
   modalidadeCodigo String
   modalidadeNome   String
-  categoria        String   // MIRIM | INFANTIL | INFANTO | JUNIOR
+  categoria        String   // PRE_MIRIM | MIRIM | INFANTIL | INFANTO | JUNIOR
   sexo             String   // MASCULINO | FEMININO
   fase             String   @default("GRUPOS") // GRUPOS | OITAVAS | QUARTAS | SEMIFINAL | TERCEIRO_LUGAR | FINAL
   grupo            String?  // ex: "Grupo A"
@@ -353,7 +354,7 @@ model ChaveamentoEvento {
   municipioId      String?
   modalidadeCodigo String
   modalidadeNome   String
-  categoria        String   // MIRIM | INFANTIL | INFANTO | JUNIOR
+  categoria        String   // PRE_MIRIM | MIRIM | INFANTIL | INFANTO | JUNIOR
   sexo             String   // MASCULINO | FEMININO
   prova            String?  // Opcional: usado no Atletismo (ex: "100m Rasos")
   formato          String   // GRUPOS_MATA_MATA | MATA_MATA | BERGER_UNICO | FINAL_DIRETA | BALIZAMENTO_ATLETISMO | SUICO_XADREZ | GRUPOS_TENIS_MESA

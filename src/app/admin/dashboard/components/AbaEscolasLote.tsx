@@ -135,7 +135,7 @@ export function AbaEscolasLote({
 
   // Alunos ordenados por Categoria, Naipe/Sexo e Ordem Alfabética
   const atletasOrdenados = useMemo(() => {
-    const ordemCat: Record<string, number> = { MIRIM: 1, INFANTIL: 2, INFANTO: 3, JUNIOR: 4 };
+    const ordemCat: Record<string, number> = { PRE_MIRIM: 1, MIRIM: 2, INFANTIL: 3, INFANTO: 4, JUNIOR: 5 };
     return [...atletasFiltrados].sort((a, b) => {
       const cA = ordemCat[a.categoriaCalculada || ''] || 99;
       const cB = ordemCat[b.categoriaCalculada || ''] || 99;
@@ -455,6 +455,7 @@ export function AbaEscolasLote({
                     className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none focus:border-emerald-600 cursor-pointer"
                   >
                     <option value="TODAS">Todas Categorias</option>
+                    <option value="PRE_MIRIM">Pré-Mirim (6-8)</option>
                     <option value="MIRIM">Mirim (9-11)</option>
                     <option value="INFANTIL">Infantil (12-14)</option>
                     <option value="INFANTO">Infanto (15-17)</option>
@@ -531,7 +532,7 @@ export function AbaEscolasLote({
                         const todosAprovados = atletasNestaMod.every(a => isAprovadoNaModalidade(a, modalidade.codigo, modalidade.nome));
                         const totalAprovados = atletasNestaMod.filter(a => isAprovadoNaModalidade(a, modalidade.codigo, modalidade.nome)).length;
 
-                        const ordemCat = ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
+                        const ordemCat = ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
                         const naipes = ['FEMININO', 'MASCULINO'];
                         const gruposNestaMod: {
                           categoria: string;
@@ -544,7 +545,7 @@ export function AbaEscolasLote({
                           naipes.forEach(sexo => {
                             const doGrupo = atletasNestaMod.filter(a => a.categoriaCalculada === cat && a.sexo === sexo);
                             if (doGrupo.length > 0) {
-                              const faixa = cat === 'MIRIM' ? '9 a 11 anos' : cat === 'INFANTIL' ? '12 a 14 anos' : cat === 'INFANTO' ? '15 a 17 anos' : '18 a 20 anos';
+                              const faixa = cat === 'PRE_MIRIM' ? '6 a 8 anos' : cat === 'MIRIM' ? '9 a 11 anos' : cat === 'INFANTIL' ? '12 a 14 anos' : cat === 'INFANTO' ? '15 a 17 anos' : '18 a 20 anos';
                               gruposNestaMod.push({ categoria: cat, sexo, faixa, atletas: doGrupo });
                             }
                           });
@@ -761,7 +762,7 @@ export function AbaEscolasLote({
                       const todosAprovados = atletasDestaMod.every(a => isAprovadoNaModalidade(a, modalidade.codigo, modalidade.nome));
                       const totalAprovados = atletasDestaMod.filter(a => isAprovadoNaModalidade(a, modalidade.codigo, modalidade.nome)).length;
 
-                      const ordemCat = ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
+                      const ordemCat = ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
                       const naipes = ['FEMININO', 'MASCULINO'];
                       const gruposDestaMod: {
                         categoria: string;
@@ -774,7 +775,7 @@ export function AbaEscolasLote({
                         naipes.forEach(sexo => {
                           const doGrupo = atletasDestaMod.filter(a => a.categoriaCalculada === cat && a.sexo === sexo);
                           if (doGrupo.length > 0) {
-                            const faixa = cat === 'MIRIM' ? '9 a 11 anos' : cat === 'INFANTIL' ? '12 a 14 anos' : cat === 'INFANTO' ? '15 a 17 anos' : '18 a 20 anos';
+                            const faixa = cat === 'PRE_MIRIM' ? '6 a 8 anos' : cat === 'MIRIM' ? '9 a 11 anos' : cat === 'INFANTIL' ? '12 a 14 anos' : cat === 'INFANTO' ? '15 a 17 anos' : '18 a 20 anos';
                             gruposDestaMod.push({ categoria: cat, sexo, faixa, atletas: doGrupo });
                           }
                         });

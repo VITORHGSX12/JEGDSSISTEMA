@@ -57,6 +57,7 @@ export function AbaPainelAlunos({
     const masc = atletas.filter(a => a.sexo === 'MASCULINO').length;
     const fem = atletas.filter(a => a.sexo === 'FEMININO').length;
 
+    const preMirim = atletas.filter(a => a.categoriaCalculada === 'PRE_MIRIM').length;
     const mirim = atletas.filter(a => a.categoriaCalculada === 'MIRIM').length;
     const infantil = atletas.filter(a => a.categoriaCalculada === 'INFANTIL').length;
     const infanto = atletas.filter(a => a.categoriaCalculada === 'INFANTO').length;
@@ -84,6 +85,7 @@ export function AbaPainelAlunos({
       fem,
       pctMasc: total > 0 ? Math.round((masc / total) * 100) : 0,
       pctFem: total > 0 ? Math.round((fem / total) * 100) : 0,
+      preMirim,
       mirim,
       infantil,
       infanto,
@@ -146,7 +148,7 @@ export function AbaPainelAlunos({
   // AGRUPAMENTO: ETAPA -> MODALIDADE -> ATLETAS
   // ============================================================
   const gruposEtapas = useMemo(() => {
-    const etapasOrder = ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
+    const etapasOrder = ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
     const etapasMap: Record<string, Atleta[]> = {};
 
     atletasFiltrados.forEach(a => {
@@ -318,6 +320,10 @@ export function AbaPainelAlunos({
               <Layers className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="col-span-2 bg-slate-50/80 p-2 rounded-xl border border-slate-100 flex items-center justify-between">
+                <span className="text-[9px] font-bold text-slate-400">PRÉ-MIRIM (6-8)</span>
+                <strong className="text-sm font-black text-slate-900">{stats.preMirim}</strong>
+              </div>
               <div className="bg-slate-50/80 p-2 rounded-xl border border-slate-100">
                 <span className="text-[9px] font-bold text-slate-400 block">MIRIM (9-11)</span>
                 <strong className="text-sm font-black text-slate-900">{stats.mirim}</strong>
@@ -448,6 +454,7 @@ export function AbaPainelAlunos({
               className="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold focus:outline-none cursor-pointer"
             >
               <option value="TODAS">Todas as Etapas</option>
+              <option value="PRE_MIRIM">Etapa Pré-Mirim (6-8)</option>
               <option value="MIRIM">Etapa Mirim (9-11)</option>
               <option value="INFANTIL">Etapa Infantil (12-14)</option>
               <option value="INFANTO">Etapa Infanto (15-17)</option>
@@ -540,10 +547,11 @@ export function AbaPainelAlunos({
                   </h3>
                   <span className="text-xs text-[#68756E] font-medium">
                     (
-                    {etapa === 'MIRIM' ? '9 a 11 anos' :
+                    {etapa === 'PRE_MIRIM' ? '6 a 8 anos' :
+                     etapa === 'MIRIM' ? '9 a 11 anos' :
                      etapa === 'INFANTIL' ? '12 a 14 anos' :
                      etapa === 'INFANTO' ? '15 a 17 anos' :
-                     etapa === 'JUNIOR' ? '18 a 19 anos' : 'Todas as idades'}
+                     etapa === 'JUNIOR' ? '18 a 20 anos' : 'Todas as idades'}
                     )
                   </span>
                 </div>

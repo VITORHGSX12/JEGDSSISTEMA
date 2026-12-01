@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
-import { Atleta, Escola } from '@/types/jegd';
+import { Atleta, Escola, formatarNomeCategoria } from '@/types/jegd';
 import { User, Scissors } from 'lucide-react';
 
 interface CrachaDobravelPreviewProps {
@@ -83,7 +83,7 @@ export function CrachaDobravelPreview({
 
           {/* Badge Categoria & Sexo */}
           <div className="inline-block bg-[#065F46] text-white text-[6.5px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider shadow-2xs">
-            {atleta.categoriaCalculada || 'LIVRE'} • {sexoSigla}
+            {formatarNomeCategoria(atleta.categoriaCalculada).toUpperCase()} • {sexoSigla}
           </div>
 
           {/* Modalidade / Provas */}

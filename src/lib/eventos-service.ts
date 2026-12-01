@@ -18,7 +18,7 @@ export const MODALIDADES_EVENTOS_OPCOES = [
   { codigo: 'voleibol', nome: 'Voleibol' },
 ];
 
-export const CATEGORIAS_EVENTOS = ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'] as const;
+export const CATEGORIAS_EVENTOS = ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'] as const;
 
 export const FASES_LABEL: Record<string, string> = {
   GRUPOS: 'Fase de Grupos',
@@ -45,7 +45,7 @@ export const CRONOGRAMA_PADRAO_JEGDS = [
   },
   {
     titulo: '1ª Etapa — Queimada, Tênis de Mesa & Xadrez',
-    descricao: 'Disputas classificatórias e eliminatórias de Queimada (Mirim a Júnior), Tênis de Mesa e torneio de Xadrez.',
+    descricao: 'Disputas classificatórias e eliminatórias de Queimada (Pré-Mirim a Júnior), Tênis de Mesa e torneio de Xadrez.',
     etapa: '1ª Etapa',
     modalidadeNome: 'Queimada / Tênis de Mesa / Xadrez',
     categoria: 'TODAS',

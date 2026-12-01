@@ -98,12 +98,12 @@ export const MODALIDADES_OFICIAIS_JEGDS: ModalidadeConfig[] = [
     tipo: 'COLETIVA',
     dataEvento: '2026-11-28',
     prazoInscricao: '2026-11-21',
-    categoriasPermitidas: ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'],
+    categoriasPermitidas: ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'],
     sexosPermitidos: ['FEMININO', 'MASCULINO'],
     minAtletas: 8,
     maxAtletas: 8,
     maxProvasPorAtleta: 1,
-    descricao: 'Dinâmica de 8 atletas em quadra. Masculino e Feminino em todas as 4 categorias.',
+    descricao: 'Dinâmica de 8 atletas em quadra. Masculino e Feminino em todas as 5 categorias (Pré-Mirim a Júnior).',
     localPadrao: 'Quadra Poliesportiva Municipal'
   },
   {
@@ -119,7 +119,7 @@ export const MODALIDADES_OFICIAIS_JEGDS: ModalidadeConfig[] = [
     minAtletas: 1,
     maxAtletas: 4,
     maxProvasPorAtleta: 1,
-    descricao: 'Exclusivamente Masculino a partir do Infantil (12 anos). Não existe categoria Mirim.',
+    descricao: 'Exclusivamente Masculino a partir do Infantil (12 anos). Não existe Pré-Mirim ou Mirim.',
     localPadrao: 'Centro Esportivo Municipal'
   },
   {
@@ -130,13 +130,13 @@ export const MODALIDADES_OFICIAIS_JEGDS: ModalidadeConfig[] = [
     tipo: 'INDIVIDUAL',
     dataEvento: '2026-12-05',
     prazoInscricao: '2026-11-28',
-    categoriasPermitidas: ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'],
+    categoriasPermitidas: ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'],
     sexosPermitidos: ['FEMININO', 'MASCULINO'],
     minAtletas: 1,
     maxAtletas: 8,
     maxProvasPorAtleta: 2,
     provasDisponiveis: ['75m', '100m', '200m', '400m', '1000m', 'salto'],
-    descricao: 'Máximo 2 provas por atleta. Mirim (75m, 100m); Infantil (75m, 100m, 200m, salto); Infanto/Junior (100m, 200m, 400m, 1000m, salto).',
+    descricao: 'Máximo 2 provas por atleta. Pré-Mirim e Mirim (75m, 100m); Infantil (75m, 100m, 200m, salto); Infanto/Junior (100m, 200m, 400m, 1000m, salto).',
     localPadrao: 'Pista de Atletismo Municipal'
   },
   {
@@ -152,7 +152,7 @@ export const MODALIDADES_OFICIAIS_JEGDS: ModalidadeConfig[] = [
     minAtletas: 5,
     maxAtletas: 10,
     maxProvasPorAtleta: 1,
-    descricao: 'Exclusivamente Masculino na areia a partir do Infantil (12 anos). Não existe Mirim.',
+    descricao: 'Exclusivamente Masculino na areia a partir do Infantil (12 anos). Não existe Pré-Mirim ou Mirim.',
     localPadrao: 'Arena de Areia Municipal'
   },
   {
@@ -163,12 +163,12 @@ export const MODALIDADES_OFICIAIS_JEGDS: ModalidadeConfig[] = [
     tipo: 'COLETIVA',
     dataEvento: '2026-12-12',
     prazoInscricao: '2026-12-05',
-    categoriasPermitidas: ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'],
+    categoriasPermitidas: ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'],
     sexosPermitidos: ['FEMININO', 'MASCULINO'],
     minAtletas: 5,
     maxAtletas: 10,
     maxProvasPorAtleta: 1,
-    descricao: 'Permitido até 2 equipes por escola nos naipes Masculino e Feminino. Elenco com Min 5 e Max 10 atletas por equipe.',
+    descricao: 'Permitido até 2 equipes por escola nos naipes Masculino e Feminino (Pré-Mirim a Júnior). Elenco com Min 5 e Max 10 atletas por equipe.',
     localPadrao: 'Ginásio Municipal Central'
   },
   {
@@ -179,12 +179,12 @@ export const MODALIDADES_OFICIAIS_JEGDS: ModalidadeConfig[] = [
     tipo: 'INDIVIDUAL',
     dataEvento: '2026-11-28',
     prazoInscricao: '2026-11-21',
-    categoriasPermitidas: ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'],
+    categoriasPermitidas: ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'],
     sexosPermitidos: ['FEMININO', 'MASCULINO'],
     minAtletas: 1,
     maxAtletas: 4,
     maxProvasPorAtleta: 1,
-    descricao: 'Disputa em Sistema Suíço para todas as idades e ambos os sexos.',
+    descricao: 'Disputa em Sistema Suíço para todas as categorias (Pré-Mirim a Júnior) e ambos os sexos.',
     localPadrao: 'Salão Comunitário da SEMED'
   },
   {
@@ -195,12 +195,12 @@ export const MODALIDADES_OFICIAIS_JEGDS: ModalidadeConfig[] = [
     tipo: 'COLETIVA',
     dataEvento: '2026-12-12',
     prazoInscricao: '2026-12-05',
-    categoriasPermitidas: ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'],
+    categoriasPermitidas: ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'],
     sexosPermitidos: ['MASCULINO', 'FEMININO'],
     minAtletas: 12,
     maxAtletas: 22,
     maxProvasPorAtleta: 1,
-    descricao: 'Permitido até 2 equipes por escola nos naipes Masculino e Feminino (até 44 atletas no total). Elenco com Min 12 e Max 22 atletas por equipe.',
+    descricao: 'Permitido até 2 equipes por escola nos naipes Masculino e Feminino (Pré-Mirim a Júnior). Elenco com Min 12 e Max 22 atletas por equipe.',
     localPadrao: 'Estádio Municipal'
   },
   {
@@ -216,7 +216,7 @@ export const MODALIDADES_OFICIAIS_JEGDS: ModalidadeConfig[] = [
     minAtletas: 6,
     maxAtletas: 12,
     maxProvasPorAtleta: 1,
-    descricao: 'Exclusivamente Masculino a partir do Infantil (12 anos). Não existe categoria Mirim.',
+    descricao: 'Exclusivamente Masculino a partir do Infantil (12 anos). Não existe Pré-Mirim ou Mirim.',
     localPadrao: 'Ginásio Municipal de Esportes'
   }
 ];

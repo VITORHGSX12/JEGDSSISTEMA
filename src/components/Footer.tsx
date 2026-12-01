@@ -115,6 +115,10 @@ export default function Footer() {
             </h4>
             <ul className="space-y-2.5 text-sm text-[#4B5563]">
               <li className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+                <span><strong>Pré-Mirim:</strong> 6 a 8 anos (2018-2020)</span>
+              </li>
+              <li className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#00A878] shrink-0"></span>
                 <span><strong>Mirim:</strong> 9 a 11 anos (2015-2017)</span>
               </li>

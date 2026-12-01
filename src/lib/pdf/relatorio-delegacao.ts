@@ -82,7 +82,7 @@ export class RelatorioDelegacaoService {
     );
 
     // Ordenação e agrupamento estrito por Categoria, Naipe, (Equipe A/B quando filtrado) e Ordem Alfabética
-    const ordemCat: Record<string, number> = { MIRIM: 1, INFANTIL: 2, INFANTO: 3, JUNIOR: 4 };
+    const ordemCat: Record<string, number> = { PRE_MIRIM: 1, MIRIM: 2, INFANTIL: 3, INFANTO: 4, JUNIOR: 5 };
     atletasFiltrados.sort((a, b) => {
       const cA = ordemCat[a.categoriaCalculada || ''] || 99;
       const cB = ordemCat[b.categoriaCalculada || ''] || 99;
@@ -284,7 +284,8 @@ export class RelatorioDelegacaoService {
       doc.text(dataNascStr, margin + 104, currentY + 4.2);
 
       // Categoria & Naipe
-      const cat = (atleta.categoriaCalculada || 'LIVRE').slice(0, 4);
+      const catRaw = atleta.categoriaCalculada || 'LIVRE';
+      const cat = catRaw === 'PRE_MIRIM' ? 'P.MIR' : catRaw.slice(0, 4);
       const sexo = atleta.sexo === 'FEMININO' ? 'F' : 'M';
       doc.text(`${cat} (${sexo})`, margin + 125, currentY + 4.2);
 
@@ -404,7 +405,7 @@ export class RelatorioDelegacaoService {
     }
 
     // Ordenação: Categoria -> Modalidade -> Naipe -> Nome
-    const ordemCat: Record<string, number> = { MIRIM: 1, INFANTIL: 2, INFANTO: 3, JUNIOR: 4 };
+    const ordemCat: Record<string, number> = { PRE_MIRIM: 1, MIRIM: 2, INFANTIL: 3, INFANTO: 4, JUNIOR: 5 };
     lista.sort((a, b) => {
       const cA = ordemCat[a.categoriaCalculada || ''] || 99;
       const cB = ordemCat[b.categoriaCalculada || ''] || 99;
@@ -580,6 +581,7 @@ export class RelatorioDelegacaoService {
         total: atls.length,
         masc: atls.filter((a) => a.sexo === 'MASCULINO').length,
         fem: atls.filter((a) => a.sexo === 'FEMININO').length,
+        preMirim: atls.filter((a) => a.categoriaCalculada === 'PRE_MIRIM').length,
         mirim: atls.filter((a) => a.categoriaCalculada === 'MIRIM').length,
         infantil: atls.filter((a) => a.categoriaCalculada === 'INFANTIL').length,
         infanto: atls.filter((a) => a.categoriaCalculada === 'INFANTO').length,
@@ -595,6 +597,7 @@ export class RelatorioDelegacaoService {
       total: atletas.length,
       masc: atletas.filter((a) => a.sexo === 'MASCULINO').length,
       fem: atletas.filter((a) => a.sexo === 'FEMININO').length,
+      preMirim: atletas.filter((a) => a.categoriaCalculada === 'PRE_MIRIM').length,
       mirim: atletas.filter((a) => a.categoriaCalculada === 'MIRIM').length,
       infantil: atletas.filter((a) => a.categoriaCalculada === 'INFANTIL').length,
       infanto: atletas.filter((a) => a.categoriaCalculada === 'INFANTO').length,
@@ -671,15 +674,16 @@ export class RelatorioDelegacaoService {
       doc.setFontSize(6);
       doc.setFont('helvetica', 'bold');
       doc.text('ESCOLA', margin + 2, y + 4.1);
-      doc.text('ALUNOS', margin + 72, y + 4.1, { align: 'center' });
-      doc.text('M / F', margin + 88, y + 4.1, { align: 'center' });
-      doc.text('MIR', margin + 102, y + 4.1, { align: 'center' });
+      doc.text('ALUNOS', margin + 66, y + 4.1, { align: 'center' });
+      doc.text('M / F', margin + 80, y + 4.1, { align: 'center' });
+      doc.text('P.M', margin + 93, y + 4.1, { align: 'center' });
+      doc.text('MIR', margin + 103, y + 4.1, { align: 'center' });
       doc.text('INF', margin + 113, y + 4.1, { align: 'center' });
-      doc.text('INFT', margin + 125, y + 4.1, { align: 'center' });
-      doc.text('JUN', margin + 137, y + 4.1, { align: 'center' });
-      doc.text('EQ.', margin + 149, y + 4.1, { align: 'center' });
-      doc.text('CONF.', margin + 162, y + 4.1, { align: 'center' });
-      doc.text('S/DOC', margin + 177, y + 4.1, { align: 'center' });
+      doc.text('INFT', margin + 124, y + 4.1, { align: 'center' });
+      doc.text('JUN', margin + 135, y + 4.1, { align: 'center' });
+      doc.text('EQ.', margin + 147, y + 4.1, { align: 'center' });
+      doc.text('CONF.', margin + 160, y + 4.1, { align: 'center' });
+      doc.text('S/DOC', margin + 175, y + 4.1, { align: 'center' });
       y += 6;
     };
 
@@ -701,19 +705,20 @@ export class RelatorioDelegacaoService {
       doc.setFontSize(6.2);
       doc.setTextColor(...CORES_JEGD.escuro);
       doc.setFont('helvetica', 'bold');
-      doc.text((l.escola.sigla || l.escola.nome).toUpperCase().slice(0, 34), margin + 2, y + 4);
-      doc.text(String(l.total), margin + 72, y + 4, { align: 'center' });
+      doc.text((l.escola.sigla || l.escola.nome).toUpperCase().slice(0, 30), margin + 2, y + 4);
+      doc.text(String(l.total), margin + 66, y + 4, { align: 'center' });
       doc.setFont('helvetica', 'normal');
-      doc.text(`${l.masc}/${l.fem}`, margin + 88, y + 4, { align: 'center' });
-      doc.text(String(l.mirim), margin + 102, y + 4, { align: 'center' });
+      doc.text(`${l.masc}/${l.fem}`, margin + 80, y + 4, { align: 'center' });
+      doc.text(String(l.preMirim), margin + 93, y + 4, { align: 'center' });
+      doc.text(String(l.mirim), margin + 103, y + 4, { align: 'center' });
       doc.text(String(l.infantil), margin + 113, y + 4, { align: 'center' });
-      doc.text(String(l.infanto), margin + 125, y + 4, { align: 'center' });
-      doc.text(String(l.junior), margin + 137, y + 4, { align: 'center' });
-      doc.text(String(l.equipes), margin + 149, y + 4, { align: 'center' });
+      doc.text(String(l.infanto), margin + 124, y + 4, { align: 'center' });
+      doc.text(String(l.junior), margin + 135, y + 4, { align: 'center' });
+      doc.text(String(l.equipes), margin + 147, y + 4, { align: 'center' });
       doc.setTextColor(...CORES_JEGD.secundariaEscura);
-      doc.text(String(l.conferidos), margin + 162, y + 4, { align: 'center' });
+      doc.text(String(l.conferidos), margin + 160, y + 4, { align: 'center' });
       doc.setTextColor(l.semDoc > 0 ? 185 : 100, l.semDoc > 0 ? 28 : 116, l.semDoc > 0 ? 28 : 139);
-      doc.text(String(l.semDoc), margin + 177, y + 4, { align: 'center' });
+      doc.text(String(l.semDoc), margin + 175, y + 4, { align: 'center' });
       y += 5.8;
     });
 
@@ -724,15 +729,16 @@ export class RelatorioDelegacaoService {
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(...CORES_JEGD.escuro);
     doc.text('TOTAL GERAL DO MUNICÍPIO', margin + 2, y + 4.4);
-    doc.text(String(totais.total), margin + 72, y + 4.4, { align: 'center' });
-    doc.text(`${totais.masc}/${totais.fem}`, margin + 88, y + 4.4, { align: 'center' });
-    doc.text(String(totais.mirim), margin + 102, y + 4.4, { align: 'center' });
+    doc.text(String(totais.total), margin + 66, y + 4.4, { align: 'center' });
+    doc.text(`${totais.masc}/${totais.fem}`, margin + 80, y + 4.4, { align: 'center' });
+    doc.text(String(totais.preMirim), margin + 93, y + 4.4, { align: 'center' });
+    doc.text(String(totais.mirim), margin + 103, y + 4.4, { align: 'center' });
     doc.text(String(totais.infantil), margin + 113, y + 4.4, { align: 'center' });
-    doc.text(String(totais.infanto), margin + 125, y + 4.4, { align: 'center' });
-    doc.text(String(totais.junior), margin + 137, y + 4.4, { align: 'center' });
-    doc.text(String(totais.equipes), margin + 149, y + 4.4, { align: 'center' });
-    doc.text(String(totais.conferidos), margin + 162, y + 4.4, { align: 'center' });
-    doc.text(String(totais.semDoc), margin + 177, y + 4.4, { align: 'center' });
+    doc.text(String(totais.infanto), margin + 124, y + 4.4, { align: 'center' });
+    doc.text(String(totais.junior), margin + 135, y + 4.4, { align: 'center' });
+    doc.text(String(totais.equipes), margin + 147, y + 4.4, { align: 'center' });
+    doc.text(String(totais.conferidos), margin + 160, y + 4.4, { align: 'center' });
+    doc.text(String(totais.semDoc), margin + 175, y + 4.4, { align: 'center' });
     y += 12;
 
     // Tabela 2: Resumo por Modalidade

@@ -49,6 +49,7 @@ import {
 import { ModalCadastroAtleta } from '../atletas/components/ModalCadastroAtleta';
 
 const FAIXA_ETARIA_INFO: Record<CategoriaIdade, { faixaAnos: string; anosNascimento: string }> = {
+  PRE_MIRIM: { faixaAnos: '6 a 8 anos', anosNascimento: 'Nascidos em 2018 a 2020' },
   MIRIM: { faixaAnos: '9 a 11 anos', anosNascimento: 'Nascidos em 2015 a 2017' },
   INFANTIL: { faixaAnos: '12 a 14 anos', anosNascimento: 'Nascidos em 2012 a 2014' },
   INFANTO: { faixaAnos: '15 a 17 anos', anosNascimento: 'Nascidos em 2009 a 2011' },
@@ -241,7 +242,7 @@ export default function EscolaInscricoesPage() {
 
   // Agrupamento Hierárquico das Equipes: Etapa (Categoria) -> Modalidade -> Naipe/Grupo
   const equipesAgrupadasPorEtapa = React.useMemo(() => {
-    const etapasOrder: CategoriaIdade[] = ['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
+    const etapasOrder: CategoriaIdade[] = ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'];
 
     const inscricoesFiltradas = filtroEtapaLista === 'TODAS'
       ? inscricoes
@@ -651,7 +652,8 @@ export default function EscolaInscricoesPage() {
 
   const handleAbrirModalNovoAtleta = () => {
     setNomeCompleto('');
-    if (categoriaSel === 'MIRIM') setDataNascimento('2015-05-10');
+    if (categoriaSel === 'PRE_MIRIM') setDataNascimento('2018-05-10');
+    else if (categoriaSel === 'MIRIM') setDataNascimento('2015-05-10');
     else if (categoriaSel === 'INFANTIL') setDataNascimento('2013-05-10');
     else if (categoriaSel === 'INFANTO') setDataNascimento('2010-05-10');
     else setDataNascimento('2007-05-10');
@@ -1184,6 +1186,7 @@ export default function EscolaInscricoesPage() {
                       }}
                       className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 text-xs sm:text-sm font-medium focus:outline-none focus:border-emerald-600 focus:bg-white transition-colors cursor-pointer"
                     >
+                      <option value="PRE_MIRIM">Pré-Mirim (6 a 8 anos: 2018-2020)</option>
                       <option value="MIRIM">Mirim (9 a 11 anos: 2015-2017)</option>
                       <option value="INFANTIL">Infantil (12 a 14 anos: 2012-2014)</option>
                       <option value="INFANTO">Infanto (15 a 17 anos: 2009-2011)</option>
@@ -1455,7 +1458,7 @@ export default function EscolaInscricoesPage() {
                 >
                   Todas ({inscricoes.length})
                 </button>
-                {(['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'] as CategoriaIdade[]).map((cat) => {
+                {(['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'] as CategoriaIdade[]).map((cat) => {
                   const total = inscricoes.filter(i => (i.categoria || 'INFANTIL') === cat).length;
                   return (
                     <button

@@ -878,7 +878,7 @@ export default function AdminDashboardPage() {
     }
 
     if (!catCalc.categoria) {
-      alert('A data de nascimento informada está fora da faixa etária oficial do JEGDS 2026 (9 a 20 anos).');
+      alert('A data de nascimento informada está fora da faixa etária oficial do JEGDS 2026 (6 a 20 anos).');
       return;
     }
 

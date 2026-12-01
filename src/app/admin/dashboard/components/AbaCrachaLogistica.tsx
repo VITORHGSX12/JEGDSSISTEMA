@@ -590,6 +590,7 @@ export function AbaCrachaLogistica({
                   className="w-full px-3 py-2 rounded-xl bg-[#F7F9F8] border border-[#E2EAE5] text-xs font-bold text-[#17221D] focus:outline-none focus:border-[#00A878]"
                 >
                   <option value="TODAS">Todas as Categorias</option>
+                  <option value="PRE_MIRIM">Pré-Mirim (6 a 8 anos)</option>
                   <option value="MIRIM">Mirim (9 a 11 anos)</option>
                   <option value="INFANTIL">Infantil (12 a 14 anos)</option>
                   <option value="INFANTO">Infanto (15 a 17 anos)</option>
@@ -685,7 +686,7 @@ export function AbaCrachaLogistica({
 
                     {atletasMod.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
-                        {(['MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'] as const)
+                        {(['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 'JUNIOR'] as const)
                           .filter((cat) => (porCat[cat] || 0) > 0)
                           .map((cat) => (
                             <span
