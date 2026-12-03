@@ -6,6 +6,11 @@ import {
   MODALIDADES_JEGDS,
   PROVAS_ATLETISMO_POR_CATEGORIA
 } from '../src/services/jegds-rules';
+import {
+  analisarByesMataMata,
+  calcularAtualizacoesAvancoMataMata,
+  gerarChaveamentoColetivoOuTenisMesa,
+} from '../src/lib/chaveamento-service';
 
 function assert(condition: boolean, message: string) {
   if (!condition) {
@@ -259,6 +264,130 @@ assert(
   JegdsRulesService.getEtapaPorModalidade('futsal').etapa === 3 &&
     JegdsRulesService.getEtapaPorModalidade('voleibol').etapa === 3,
   '3ª Etapa deve conter Futsal e Voleibol'
+);
+
+// 7. Testes da Lógica Matemática de Chaveamento Eliminatório (BYEs, Progressão e Sem Duplicação)
+console.log('\n7. Testes do Chaveamento Eliminatório (2 a 16 equipes e caso 10 equipes):');
+for (let qtd = 2; qtd <= 16; qtd++) {
+  const parts = Array.from({ length: qtd }, (_, i) => ({
+    id: `eq-${i + 1}`,
+    escolaId: `esc-${Math.floor(i / 2) + 1}`,
+    nome: `Escola ${i + 1}`,
+    sigla: `ESC${i + 1}`,
+  }));
+  const gerado = gerarChaveamentoColetivoOuTenisMesa({
+    participantes: parts,
+    modalidadeCodigo: 'futsal',
+    modalidadeNome: 'Futsal',
+    categoria: 'INFANTIL',
+    sexo: 'MASCULINO',
+    formato: 'MATA_MATA',
+    seed: `SEED-${qtd}`,
+    dataEvento: '2026-12-03',
+    horaInicio: '08:30',
+    intervaloMinutos: 30,
+    quadras: ['Quadra 01', 'Quadra 02'],
+    numeroJogoInicial: 1,
+    incluirTerceiroLugar: true,
+  });
+
+  // Verifica ausência de duplicidades na mesma fase
+  const fases = ['PRELIMINAR', 'OITAVAS', 'QUARTAS', 'SEMIFINAL', 'TERCEIRO_LUGAR', 'FINAL'];
+  for (const f of fases) {
+    const idsNaFase: string[] = [];
+    gerado.partidas
+      .filter((p) => p.fase === f)
+      .forEach((p) => {
+        if (!p.escolaAId.startsWith('TBD_')) idsNaFase.push(p.escolaAId);
+        if (!p.escolaBId.startsWith('TBD_')) idsNaFase.push(p.escolaBId);
+      });
+    assert(
+      new Set(idsNaFase).size === idsNaFase.length,
+      `N=${qtd} fase ${f}: não pode haver equipes duplicadas`
+    );
+  }
+
+  // Total de jogos eliminatórios (sem 3º lugar) deve ser sempre N - 1
+  const jogosSem3 = gerado.partidas.filter((p) => p.fase !== 'TERCEIRO_LUGAR');
+  assert(jogosSem3.length === qtd - 1, `N=${qtd}: eliminatória simples deve ter exatamente ${qtd - 1} partidas`);
+}
+
+// Caso específico: 10 equipes -> 2 Oitavas (6 BYEs), 4 Quartas, 2 Semis, 1 3º Lugar, 1 Final
+const parts10 = Array.from({ length: 10 }, (_, i) => ({
+  id: `eq10-${i + 1}`,
+  escolaId: i < 2 ? 'ag' : `esc10-${i + 1}`,
+  nome: i === 0 ? 'ANTÔNIO GD (Equipe A)' : i === 1 ? 'ANTÔNIO GD (Equipe B)' : `Escola ${i + 1}`,
+  sigla: i === 0 ? 'ANTÔNIO GD (Equipe A)' : i === 1 ? 'ANTÔNIO GD (Equipe B)' : `ESC ${i + 1}`,
+}));
+const res10 = gerarChaveamentoColetivoOuTenisMesa({
+  participantes: parts10,
+  modalidadeCodigo: 'futsal',
+  modalidadeNome: 'Futsal',
+  categoria: 'INFANTIL',
+  sexo: 'MASCULINO',
+  formato: 'MATA_MATA',
+  seed: 'JEGDS-20261203-10TEAMS',
+  dataEvento: '2026-12-03',
+  horaInicio: '08:30',
+  intervaloMinutos: 30,
+  quadras: ['Quadra 01', 'Quadra 02'],
+  numeroJogoInicial: 1,
+  incluirTerceiroLugar: true,
+});
+assert(res10.partidas.filter((p) => p.fase === 'OITAVAS').length === 2, '10 equipes: 2 confrontos nas Oitavas');
+assert(res10.partidas.filter((p) => p.fase === 'QUARTAS').length === 4, '10 equipes: 4 confrontos nas Quartas');
+assert(res10.partidas.filter((p) => p.fase === 'SEMIFINAL').length === 2, '10 equipes: 2 confrontos na Semifinal');
+assert(res10.partidas.filter((p) => p.fase === 'TERCEIRO_LUGAR').length === 1, '10 equipes: 1 Disputa de 3º Lugar');
+assert(res10.partidas.filter((p) => p.fase === 'FINAL').length === 1, '10 equipes: 1 Grande Final');
+
+const analise10 = analisarByesMataMata([
+  { fase: 'OITAVAS', jogos: res10.partidas.filter((p) => p.fase === 'OITAVAS') as any },
+  { fase: 'QUARTAS', jogos: res10.partidas.filter((p) => p.fase === 'QUARTAS') as any },
+]);
+assert(analise10.totalByesPrimeiraFase === 6, '10 equipes: exatamente 6 equipes identificadas como BYE');
+
+// Simula avanço completo fase a fase: Oitavas -> Quartas -> Semifinal -> Final e 3º Lugar
+let estadoSim = res10.partidas.map((p, idx) => ({
+  ...p,
+  id: `sim-${idx}`,
+  chaveamentoId: 'ch-sim',
+  placarA: 0,
+  placarB: 0,
+  status: 'AGENDADO',
+  vencedorEscolaId: null as string | null,
+})) as any[];
+
+for (const faseSim of ['OITAVAS', 'QUARTAS', 'SEMIFINAL']) {
+  estadoSim = estadoSim.map((p) =>
+    p.fase === faseSim
+      ? { ...p, placarA: 2, placarB: 1, status: 'ENCERRADO', vencedorEscolaId: p.escolaAId }
+      : p
+  );
+  const upds = calcularAtualizacoesAvancoMataMata(estadoSim);
+  upds.forEach((u) => {
+    estadoSim = estadoSim.map((p) => (p.id === u.id ? { ...p, ...u.dados } : p));
+  });
+}
+
+const finalSim = estadoSim.find((p) => p.fase === 'FINAL');
+const terceiroSim = estadoSim.find((p) => p.fase === 'TERCEIRO_LUGAR');
+assert(
+  Boolean(finalSim && !finalSim.escolaAId.startsWith('TBD_') && !finalSim.escolaBId.startsWith('TBD_')),
+  'Progressão completa: Grande Final preenchida exclusivamente pelos vencedores das semifinais'
+);
+assert(
+  Boolean(terceiroSim && !terceiroSim.escolaAId.startsWith('TBD_') && !terceiroSim.escolaBId.startsWith('TBD_')),
+  'Progressão completa: 3º Lugar preenchido exclusivamente pelos perdedores das semifinais'
+);
+
+// Garante que analise10 continua identificando exatamente os 6 BYEs mesmo após J1 e J2 vencerem e avançarem
+const analisePosAvanco = analisarByesMataMata([
+  { fase: 'OITAVAS', jogos: estadoSim.filter((p) => p.fase === 'OITAVAS') },
+  { fase: 'QUARTAS', jogos: estadoSim.filter((p) => p.fase === 'QUARTAS') },
+]);
+assert(
+  analisePosAvanco.totalByesPrimeiraFase === 6,
+  'Após avanço das Oitavas, os 6 BYEs continuam exatamente preservados (sem confundir vencedores com BYE)'
 );
 
 console.log('\n🎉 TODOS OS TESTES DE REGRAS DE NEGÓCIO PASSARAM COM 100% DE SUCESSO!');

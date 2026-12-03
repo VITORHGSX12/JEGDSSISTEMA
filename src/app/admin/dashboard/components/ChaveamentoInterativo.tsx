@@ -39,7 +39,10 @@ import {
   formatarDataBR,
 } from '@/lib/eventos-service';
 import {
+  ByeEntradaFase,
   FinalizacaoCampeonato,
+  ORDEM_FASES_MATA_MATA,
+  analisarByesMataMata,
   calcularAtualizacoesAvancoMataMata,
   formatarDetalhesPenaltis,
   formatarPlacarComPenaltis,
@@ -59,7 +62,7 @@ interface ChaveamentoInterativoProps {
 
 type AbaCompeticao = 'JOGOS' | 'CLASSIFICACAO' | 'CHAVEAMENTO';
 
-const ORDEM_FASES_ELIMINATORIAS = ['OITAVAS', 'QUARTAS', 'SEMIFINAL', 'FINAL'];
+const ORDEM_FASES_ELIMINATORIAS = ORDEM_FASES_MATA_MATA;
 
 const STATUS_META: Record<
   string,
@@ -249,6 +252,8 @@ export function ChaveamentoInterativo({
       jogos: partidasOrdenadas.filter((p) => p.fase === fase),
     })).filter((col) => col.jogos.length > 0);
   }, [partidasOrdenadas]);
+
+  const analiseByes = useMemo(() => analisarByesMataMata(fasesMataMata), [fasesMataMata]);
 
   const jogoTerceiroLugar = useMemo(
     () => partidasOrdenadas.find((p) => p.fase === 'TERCEIRO_LUGAR') || null,
@@ -862,8 +867,31 @@ export function ChaveamentoInterativo({
     );
   };
 
+  const renderCardByeChaveamento = (bye: ByeEntradaFase, keyStr: string) => (
+    <div
+      key={keyStr}
+      className="bg-emerald-50/70 rounded-xl border border-dashed border-emerald-300 px-3 py-2 flex items-center justify-between gap-2"
+      title={`${bye.escolaNome} — Classificada automaticamente (BYE)`}
+    >
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        {renderEscudo(bye.escolaSigla || bye.escolaNome, 'vencedor', 'sm')}
+        <div className="min-w-0 flex-1">
+          <span className="text-[11px] font-bold text-[#0F2540] block truncate">
+            {bye.escolaSigla || bye.escolaNome}
+          </span>
+          <span className="text-[9px] font-bold uppercase tracking-wider text-[#087A5B] block">
+            Classificada automaticamente
+          </span>
+        </div>
+      </div>
+      <span className="px-2 py-0.5 rounded-md bg-[#00A878] text-white text-[9px] font-black uppercase tracking-wider shrink-0">
+        BYE
+      </span>
+    </div>
+  );
+
   // Card de confronto do Chaveamento (Aba 3)
-  const renderCardChaveamento = (p: PartidaEventoItem, isFinal = false) => {
+  const renderCardChaveamento = (p: PartidaEventoItem, isFinal = false, mostrarBadgeBye = false) => {
     const encerrado = p.status === 'ENCERRADO' || p.status === 'WO';
     const busy = ocupadoId === p.id;
     const tbdA = isTbd(p.escolaAId);
@@ -996,9 +1024,16 @@ export function ChaveamentoInterativo({
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                   {!tbdA && renderEscudo(p.escolaASigla || p.escolaANome, venceuA ? 'vencedor' : venceuB ? 'eliminado' : 'neutro', 'sm')}
                   <div className="min-w-0 flex-1">
-                    <span className={`text-xs block truncate ${venceuA ? 'font-bold text-[#0F2540]' : venceuB ? 'line-through text-slate-400' : 'font-semibold'}`}>
-                      {p.escolaASigla || p.escolaANome}
-                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className={`text-xs block truncate ${venceuA ? 'font-bold text-[#0F2540]' : venceuB ? 'line-through text-slate-400' : 'font-semibold'}`}>
+                        {p.escolaASigla || p.escolaANome}
+                      </span>
+                      {mostrarBadgeBye && !tbdA && analiseByes.byeIdsSegundaFase.has(p.escolaAId) && (
+                        <span className="px-1.5 py-0.2 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-black text-[#087A5B] uppercase shrink-0">
+                          BYE
+                        </span>
+                      )}
+                    </div>
                     {venceuA && (
                       <span className="text-[10px] font-bold text-[#00A878]">
                         {isFinal ? 'Campeão' : 'Classificada'}
@@ -1078,9 +1113,16 @@ export function ChaveamentoInterativo({
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                   {!tbdB && renderEscudo(p.escolaBSigla || p.escolaBNome, venceuB ? 'vencedor' : venceuA ? 'eliminado' : 'neutro', 'sm')}
                   <div className="min-w-0 flex-1">
-                    <span className={`text-xs block truncate ${venceuB ? 'font-bold text-[#0F2540]' : venceuA ? 'line-through text-slate-400' : 'font-semibold'}`}>
-                      {p.escolaBSigla || p.escolaBNome}
-                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className={`text-xs block truncate ${venceuB ? 'font-bold text-[#0F2540]' : venceuA ? 'line-through text-slate-400' : 'font-semibold'}`}>
+                        {p.escolaBSigla || p.escolaBNome}
+                      </span>
+                      {mostrarBadgeBye && !tbdB && analiseByes.byeIdsSegundaFase.has(p.escolaBId) && (
+                        <span className="px-1.5 py-0.2 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-black text-[#087A5B] uppercase shrink-0">
+                          BYE
+                        </span>
+                      )}
+                    </div>
                     {venceuB && (
                       <span className="text-[10px] font-bold text-[#00A878]">
                         {isFinal ? 'Campeão' : 'Classificada'}
@@ -2245,24 +2287,27 @@ export function ChaveamentoInterativo({
                 {fasesMataMata.map((col, colIdx) => {
                   const temProxima = colIdx < fasesMataMata.length - 1;
                   const proxCol = temProxima ? fasesMataMata[colIdx + 1] : null;
+                  const temByesNaPrimeira = colIdx === 0 && analiseByes.totalByesPrimeiraFase > 0;
+                  const mostrarBadgeByeNaCol = colIdx === 1 && analiseByes.totalByesPrimeiraFase > 0;
                   const alinharPorAlvo = Boolean(proxCol && col.jogos.length < proxCol.jogos.length * 2);
 
-                  const gruposPorAlvo: PartidaEventoItem[][] | null = alinharPorAlvo && proxCol
-                    ? (() => {
-                        const buckets: PartidaEventoItem[][] = proxCol.jogos.map(() => []);
-                        col.jogos.forEach((orig, idx) => {
-                          const refTag = orig.numeroJogo ? `TBD_VENCEDOR_J${orig.numeroJogo}` : null;
-                          let tIdx = refTag
-                            ? proxCol.jogos.findIndex((t) => t.escolaAId === refTag || t.escolaBId === refTag)
-                            : -1;
-                          if (tIdx === -1) {
-                            tIdx = Math.min(idx, proxCol.jogos.length - 1);
-                          }
-                          buckets[tIdx].push(orig);
-                        });
-                        return buckets;
-                      })()
-                    : null;
+                  const gruposPorAlvo: PartidaEventoItem[][] | null =
+                    !temByesNaPrimeira && alinharPorAlvo && proxCol
+                      ? (() => {
+                          const buckets: PartidaEventoItem[][] = proxCol.jogos.map(() => []);
+                          col.jogos.forEach((orig, idx) => {
+                            const refTag = orig.numeroJogo ? `TBD_VENCEDOR_J${orig.numeroJogo}` : null;
+                            let tIdx = refTag
+                              ? proxCol.jogos.findIndex((t) => t.escolaAId === refTag || t.escolaBId === refTag)
+                              : -1;
+                            if (tIdx === -1) {
+                              tIdx = Math.min(idx, proxCol.jogos.length - 1);
+                            }
+                            buckets[tIdx].push(orig);
+                          });
+                          return buckets;
+                        })()
+                      : null;
 
                   return (
                     <React.Fragment key={col.fase}>
@@ -2272,17 +2317,29 @@ export function ChaveamentoInterativo({
                             {col.label}
                           </span>
                           <span className="text-[10px] font-semibold text-slate-400">
-                            {col.jogos.length} jogo(s)
+                            {temByesNaPrimeira
+                              ? `${col.jogos.length} jogo(s) · ${analiseByes.totalByesPrimeiraFase} BYE`
+                              : `${col.jogos.length} jogo(s)`}
                           </span>
                         </div>
                         <div className="flex-1 flex flex-col justify-around gap-4">
-                          {gruposPorAlvo
-                            ? gruposPorAlvo.map((bucket, bIdx) => (
-                                <div key={`slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-3">
-                                  {bucket.map((p) => renderCardChaveamento(p, col.fase === 'FINAL'))}
+                          {temByesNaPrimeira
+                            ? analiseByes.entradasPrimeiraFasePorAlvo.map((entradas, bIdx) => (
+                                <div key={`bye-slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-2">
+                                  {entradas.map((ent, eIdx) =>
+                                    ent.tipo === 'JOGO'
+                                      ? renderCardChaveamento(ent.partida, false, false)
+                                      : renderCardByeChaveamento(ent, `bye-${bIdx}-${eIdx}-${ent.escolaId}`)
+                                  )}
                                 </div>
                               ))
-                            : col.jogos.map((p) => renderCardChaveamento(p, col.fase === 'FINAL'))}
+                            : gruposPorAlvo
+                            ? gruposPorAlvo.map((bucket, bIdx) => (
+                                <div key={`slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-3">
+                                  {bucket.map((p) => renderCardChaveamento(p, col.fase === 'FINAL', mostrarBadgeByeNaCol))}
+                                </div>
+                              ))
+                            : col.jogos.map((p) => renderCardChaveamento(p, col.fase === 'FINAL', mostrarBadgeByeNaCol))}
                         </div>
                       </div>
 
@@ -2290,6 +2347,9 @@ export function ChaveamentoInterativo({
                       {temProxima && proxCol && (() => {
                         const numAlvos = Math.max(1, proxCol.jogos.length);
                         const contarOrigensParaAlvo = (alvo: PartidaEventoItem, aIdx: number) => {
+                          if (temByesNaPrimeira) {
+                            return analiseByes.entradasPrimeiraFasePorAlvo[aIdx]?.length || 0;
+                          }
                           if (gruposPorAlvo) {
                             return gruposPorAlvo[aIdx]?.length || 0;
                           }

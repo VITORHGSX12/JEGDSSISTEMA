@@ -22,9 +22,12 @@ import {
   formatarDataBR,
 } from '@/lib/eventos-service';
 import {
+  ByeEntradaFase,
   EstruturaXadrez,
   FaseAtletismo,
+  ORDEM_FASES_MATA_MATA,
   ProvaAtletismoBalizamento,
+  analisarByesMataMata,
   calcularClassificacaoXadrez,
   formatarPlacarComPenaltis,
   normalizarCodigoModalidade,
@@ -47,7 +50,7 @@ interface PainelTabelasChaveamentoPublicoProps {
   chaveamentos: ChaveamentoEventoItem[];
 }
 
-const ORDEM_FASES = ['OITAVAS', 'QUARTAS', 'SEMIFINAL', 'FINAL'];
+const ORDEM_FASES = ORDEM_FASES_MATA_MATA;
 const ORDEM_CATS: Record<string, number> = {
   PRE_MIRIM: 1,
   MIRIM: 2,
@@ -208,7 +211,36 @@ export function PainelTabelasChaveamentoPublico({
     );
   }
 
-  const renderCardBracketFifa = (p: PartidaEventoItem, isFinal = false) => {
+  const renderCardByePublico = (bye: ByeEntradaFase, keyStr: string) => (
+    <div
+      key={keyStr}
+      className="bg-[#ECFDF5]/80 rounded-xl border border-dashed border-[#00A878]/50 px-3 py-2 flex items-center justify-between gap-2"
+      title={`${bye.escolaNome} — Classificada automaticamente (BYE)`}
+    >
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        <span className="w-6 h-6 rounded-full bg-[#0B4F35] text-white text-[10px] font-black flex items-center justify-center shrink-0">
+          {iniciais(bye.escolaSigla || bye.escolaNome)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <span className="text-[11px] font-bold text-[#17221D] block truncate">
+            {bye.escolaSigla || bye.escolaNome}
+          </span>
+          <span className="text-[9px] font-bold uppercase tracking-wider text-[#087A5B] block">
+            Classificada automaticamente
+          </span>
+        </div>
+      </div>
+      <span className="px-2 py-0.5 rounded-md bg-[#00A878] text-white text-[9px] font-black uppercase tracking-wider shrink-0">
+        BYE
+      </span>
+    </div>
+  );
+
+  const renderCardBracketFifa = (
+    p: PartidaEventoItem,
+    isFinal = false,
+    byeIds?: Set<string>
+  ) => {
     const encerrado = p.status === 'ENCERRADO' || p.status === 'WO';
     const aoVivo = p.status === 'AO_VIVO';
     const tbdA = isTbd(p.escolaAId);
@@ -272,6 +304,11 @@ export function PainelTabelasChaveamentoPublico({
             >
               {p.escolaASigla || p.escolaANome}
             </span>
+            {byeIds && !tbdA && byeIds.has(p.escolaAId) && (
+              <span className="px-1.5 py-0.2 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-black text-[#087A5B] uppercase shrink-0">
+                BYE
+              </span>
+            )}
           </div>
           <div
             className={`w-10 flex items-center justify-center text-sm font-black tabular-nums border-l border-[#EDF2EE] shrink-0 ${
@@ -313,6 +350,11 @@ export function PainelTabelasChaveamentoPublico({
             >
               {p.escolaBSigla || p.escolaBNome}
             </span>
+            {byeIds && !tbdB && byeIds.has(p.escolaBId) && (
+              <span className="px-1.5 py-0.2 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-black text-[#087A5B] uppercase shrink-0">
+                BYE
+              </span>
+            )}
           </div>
           <div
             className={`w-10 flex items-center justify-center text-sm font-black tabular-nums border-l border-[#EDF2EE] shrink-0 ${
@@ -466,6 +508,7 @@ export function PainelTabelasChaveamentoPublico({
                 label: fase === 'FINAL' ? 'Final' : FASES_LABEL[fase] || fase,
                 jogos: comp.mataMata.filter((p) => p.fase === fase),
               })).filter((col) => col.jogos.length > 0);
+              const analiseByesComp = analisarByesMataMata(fasesCols);
               const jogoTerceiro = comp.mataMata.find((p) => p.fase === 'TERCEIRO_LUGAR') || null;
 
               const faseBadge = temMataMata && temTabelas
@@ -542,8 +585,13 @@ export function PainelTabelasChaveamentoPublico({
                           {fasesCols.map((col, colIdx) => {
                             const isFinalCol = col.fase === 'FINAL';
                             const proxCol = colIdx < fasesCols.length - 1 ? fasesCols[colIdx + 1] : null;
+                            const temByesNaPrimeira = colIdx === 0 && analiseByesComp.totalByesPrimeiraFase > 0;
+                            const byeIdsCol =
+                              colIdx === 1 && analiseByesComp.totalByesPrimeiraFase > 0
+                                ? analiseByesComp.byeIdsSegundaFase
+                                : undefined;
                             const gruposPorAlvo =
-                              proxCol && col.jogos.length < proxCol.jogos.length * 2
+                              !temByesNaPrimeira && proxCol && col.jogos.length < proxCol.jogos.length * 2
                                 ? (() => {
                                     const buckets = proxCol.jogos.map(() => [] as typeof col.jogos);
                                     col.jogos.forEach((orig, idx) => {
@@ -561,20 +609,49 @@ export function PainelTabelasChaveamentoPublico({
                             return (
                               <div key={col.fase} className="w-[245px] flex flex-col">
                                 {/* Pill de Fase */}
-                                <div className="mb-4 px-3 py-1.5 rounded-lg bg-[#E9EFEA] text-center">
+                                <div className="mb-4 px-3 py-1.5 rounded-lg bg-[#E9EFEA] flex items-center justify-between gap-2">
                                   <span className="text-xs font-bold text-[#17221D]">
                                     {col.label}
+                                  </span>
+                                  <span className="text-[10px] font-semibold text-slate-500">
+                                    {temByesNaPrimeira
+                                      ? `${col.jogos.length} jogo(s) · ${analiseByesComp.totalByesPrimeiraFase} BYE`
+                                      : `${col.jogos.length} jogo(s)`}
                                   </span>
                                 </div>
 
                                 {/* Cards centralizados com conectores */}
                                 <div className="flex-1 flex flex-col justify-around gap-5">
-                                  {gruposPorAlvo
+                                  {temByesNaPrimeira
+                                    ? analiseByesComp.entradasPrimeiraFasePorAlvo.map((entradas, bIdx) => (
+                                        <div key={`bye-slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-2">
+                                          {entradas.map((ent, eIdx) =>
+                                            ent.tipo === 'JOGO' ? (
+                                              <div key={ent.partida.id} className="relative">
+                                                {renderCardBracketFifa(ent.partida, false)}
+                                                <span
+                                                  aria-hidden="true"
+                                                  className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
+                                                />
+                                              </div>
+                                            ) : (
+                                              <div key={`bye-${bIdx}-${eIdx}-${ent.escolaId}`} className="relative">
+                                                {renderCardByePublico(ent, `card-bye-${bIdx}-${eIdx}-${ent.escolaId}`)}
+                                                <span
+                                                  aria-hidden="true"
+                                                  className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
+                                                />
+                                              </div>
+                                            )
+                                          )}
+                                        </div>
+                                      ))
+                                    : gruposPorAlvo
                                     ? gruposPorAlvo.map((bucket, bIdx) => (
                                         <div key={`slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-3">
                                           {bucket.map((jogo) => (
                                             <div key={jogo.id} className="relative">
-                                              {renderCardBracketFifa(jogo, isFinalCol)}
+                                              {renderCardBracketFifa(jogo, isFinalCol, byeIdsCol)}
                                               {colIdx < fasesCols.length - 1 && (
                                                 <span
                                                   aria-hidden="true"
@@ -598,7 +675,7 @@ export function PainelTabelasChaveamentoPublico({
                                               <Trophy className="w-5 h-5 text-[#0B4F35]" />
                                             </div>
                                           )}
-                                          {renderCardBracketFifa(jogo, isFinalCol)}
+                                          {renderCardBracketFifa(jogo, isFinalCol, byeIdsCol)}
                                           {/* Conector horizontal à direita */}
                                           {colIdx < fasesCols.length - 1 && (
                                             <span

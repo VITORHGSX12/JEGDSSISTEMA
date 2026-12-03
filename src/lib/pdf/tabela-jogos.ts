@@ -1,9 +1,12 @@
 import { ChaveamentoEventoItem, PartidaEventoItem } from '@/types/eventos';
 import {
+  ByeEntradaFase,
   EstruturaXadrez,
   FaseAtletismo,
   GrupoChaveamento,
+  ORDEM_FASES_MATA_MATA,
   ProvaAtletismoBalizamento,
+  analisarByesMataMata,
   calcularClassificacaoXadrez,
   formatarPlacarComPenaltis,
 } from '@/lib/chaveamento-service';
@@ -303,7 +306,7 @@ export function gerarPdfChaveamentoOficial(
     );
     y += 7;
 
-    const ORDEM_BLOCOS = ['GRUPOS', 'OITAVAS', 'QUARTAS', 'SEMIFINAL', 'TERCEIRO_LUGAR', 'FINAL'];
+    const ORDEM_BLOCOS = ['GRUPOS', 'PRELIMINAR', 'OITAVAS', 'QUARTAS', 'SEMIFINAL', 'TERCEIRO_LUGAR', 'FINAL'];
     const fasesPresentes = Array.from(new Set(partidasOrdenadas.map((p) => p.fase || 'GRUPOS'))).sort((a, b) => {
       const ia = ORDEM_BLOCOS.indexOf(a);
       const ib = ORDEM_BLOCOS.indexOf(b);
@@ -510,12 +513,13 @@ export function gerarPdfChaveamentoVisual(
   const concluidas = partidasOrd.filter((p) => p.status === 'ENCERRADO' || p.status === 'WO').length;
   const pendentes = totalPartidas - concluidas;
 
-  const ORDEM_FASES = ['OITAVAS', 'QUARTAS', 'SEMIFINAL', 'FINAL'];
+  const ORDEM_FASES = ORDEM_FASES_MATA_MATA;
   const fasesMataMata = ORDEM_FASES.map((fase) => ({
     fase,
     label: fase === 'FINAL' ? 'GRANDE FINAL' : (FASES_LABEL[fase] || fase).toUpperCase(),
     jogos: partidasOrd.filter((p) => p.fase === fase),
   })).filter((f) => f.jogos.length > 0);
+  const analiseByes = analisarByesMataMata(fasesMataMata);
 
   const jogoTerceiro = partidasOrd.find((p) => p.fase === 'TERCEIRO_LUGAR') || null;
   const jogosGrupos = partidasOrd.filter((p) => p.fase === 'GRUPOS');
@@ -590,13 +594,61 @@ export function gerarPdfChaveamentoVisual(
     );
   };
 
+  const desenharCardBye = (
+    bye: ByeEntradaFase,
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ) => {
+    doc.setFillColor(236, 253, 245);
+    doc.setDrawColor(110, 231, 183);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(x, y, w, h, 1.8, 1.8, 'FD');
+
+    const nome = bye.escolaSigla || bye.escolaNome;
+    const cx = x + 5.2;
+    const cy = y + h / 2;
+    doc.setFillColor(0, 168, 120);
+    doc.circle(cx, cy, 2.3, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(4.6);
+    doc.setTextColor(255, 255, 255);
+    doc.text(iniciaisEquipePdf(nome), cx, cy + 1.4, { align: 'center' });
+
+    const pillW = 9.5;
+    const pillH = Math.min(4.2, h - 2.2);
+    const pillX = x + w - pillW - 2.2;
+    const pillY = cy - pillH / 2;
+    doc.setFillColor(0, 168, 120);
+    doc.roundedRect(pillX, pillY, pillW, pillH, 1, 1, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(5);
+    doc.setTextColor(255, 255, 255);
+    doc.text('BYE', pillX + pillW / 2, cy + 1.5, { align: 'center' });
+
+    const textX = x + 9.2;
+    const maxNameWidth = Math.max(14, pillX - 1.5 - textX);
+    const { texto, fontSize } = ajustarTextoEquipePdf(doc, nome, maxNameWidth, true);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(Math.min(6.6, fontSize));
+    doc.setTextColor(15, 37, 64);
+    doc.text(texto, textX, cy + 0.3);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(4.6);
+    doc.setTextColor(8, 122, 91);
+    doc.text('AVANÇO AUTOMÁTICO', textX, cy + 3.0);
+  };
+
   const desenharCardPartida = (
     p: PartidaEventoItem,
     x: number,
     y: number,
     w: number,
     h: number,
-    isFinal = false
+    isFinal = false,
+    byeIds?: Set<string>
   ) => {
     const encerrado = p.status === 'ENCERRADO' || p.status === 'WO';
     const tbdA = isTbdPdf(p.escolaAId);
@@ -649,12 +701,14 @@ export function gerarPdfChaveamentoVisual(
     const rowH = Math.min(8.8, Math.max(4.4, (h - topOffset - gapLinhas - bottomPad) / 2));
     const drawTeamRow = (
       ry: number,
+      teamId: string,
       nome: string,
       placar: number,
       tbd: boolean,
       venceu: boolean,
       perdeu: boolean
     ) => {
+      const isBye = Boolean(byeIds && !tbd && byeIds.has(teamId));
       if (venceu) {
         doc.setFillColor(236, 253, 245);
       } else {
@@ -684,13 +738,29 @@ export function gerarPdfChaveamentoVisual(
         textX = x + 10.4;
       }
 
-      const maxNameWidth = Math.max(16, x + w - 9.0 - textX);
+      const byeReserve = isBye ? 8.5 : 0;
+      const maxNameWidth = Math.max(14, x + w - 9.0 - byeReserve - textX);
       const { texto: nomeAjustado, fontSize } = ajustarTextoEquipePdf(doc, nome, maxNameWidth, venceu);
       doc.setFont('helvetica', venceu ? 'bold' : 'normal');
       doc.setFontSize(fontSize);
       if (tbd || perdeu) doc.setTextColor(148, 163, 184);
       else doc.setTextColor(15, 37, 64);
       doc.text(nomeAjustado, textX, ry + rowH / 2 + fontSize * 0.28);
+
+      if (isBye) {
+        const bW = 7.4;
+        const bH = Math.min(3.8, rowH - 1.4);
+        const bX = x + w - 8.5 - bW;
+        const bY = ry + (rowH - bH) / 2;
+        doc.setFillColor(236, 253, 245);
+        doc.setDrawColor(110, 231, 183);
+        doc.setLineWidth(0.2);
+        doc.roundedRect(bX, bY, bW, bH, 0.8, 0.8, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(4.4);
+        doc.setTextColor(8, 122, 91);
+        doc.text('BYE', bX + bW / 2, ry + rowH / 2 + 1.3, { align: 'center' });
+      }
 
       // Placar à direita
       doc.setFont('helvetica', 'bold');
@@ -702,8 +772,8 @@ export function gerarPdfChaveamentoVisual(
 
     const row1Y = y + topOffset;
     const row2Y = row1Y + rowH + gapLinhas;
-    drawTeamRow(row1Y, p.escolaASigla || p.escolaANome, p.placarA, tbdA, venceuA, venceuB);
-    drawTeamRow(row2Y, p.escolaBSigla || p.escolaBNome, p.placarB, tbdB, venceuB, venceuA);
+    drawTeamRow(row1Y, p.escolaAId, p.escolaASigla || p.escolaANome, p.placarA, tbdA, venceuA, venceuB);
+    drawTeamRow(row2Y, p.escolaBId, p.escolaBSigla || p.escolaBNome, p.placarB, tbdB, venceuB, venceuA);
 
     // Parciais ou pênaltis se houver
     if (encerrado && p.detalhesPlacar) {
@@ -748,9 +818,12 @@ export function gerarPdfChaveamentoVisual(
     const cardH = Math.min(30, Math.max(12.5, (treeH - (maxCountInCol - 1) * minGapY) / maxCountInCol));
 
     type CardPosicao = {
-      jogo: PartidaEventoItem;
+      tipo: 'JOGO' | 'BYE';
+      jogo?: PartidaEventoItem;
+      bye?: ByeEntradaFase;
       colX: number;
       cardY: number;
+      cardHAtual: number;
       leftX: number;
       rightX: number;
       midY: number;
@@ -773,9 +846,11 @@ export function gerarPdfChaveamentoVisual(
         cardCentros[c] = col.jogos.map((jogo, jIdx) => {
           const cardY = treeTop + jIdx * slotH + (slotH - cardH) / 2;
           return {
+            tipo: 'JOGO',
             jogo,
             colX,
             cardY,
+            cardHAtual: cardH,
             leftX: colX,
             rightX: colX + colW,
             midY: cardY + cardH / 2,
@@ -784,6 +859,77 @@ export function gerarPdfChaveamentoVisual(
             escolaBId: jogo.escolaBId,
           };
         });
+      } else if (c === 0 && analiseByes.totalByesPrimeiraFase > 0) {
+        const prox = cardCentros[1];
+        const totalByesCol = analiseByes.totalByesPrimeiraFase;
+        const totalJogosCol = col.jogos.length;
+        const totalItens = totalByesCol + totalJogosCol;
+        const byeGapY = 2.0;
+        const byeCardH = 8.6;
+        const espacoParaJogos = treeH - totalByesCol * byeCardH - Math.max(0, totalItens - 1) * byeGapY;
+        const jogoColH = Math.min(cardH, Math.max(16, espacoParaJogos / Math.max(1, totalJogosCol)));
+
+        const itensOrdenados: Array<{
+          tipo: 'JOGO' | 'BYE';
+          jogo?: PartidaEventoItem;
+          bye?: ByeEntradaFase;
+          h: number;
+          desiredY: number;
+          targetIdx: number;
+        }> = [];
+
+        analiseByes.entradasPrimeiraFasePorAlvo.forEach((entradas, tIdx) => {
+          const targetMidY = prox[tIdx]?.midY ?? treeTop + treeH / 2;
+          const heights = entradas.map((e) => (e.tipo === 'JOGO' ? jogoColH : byeCardH));
+          const totalBlocoH =
+            heights.reduce((acc, hh) => acc + hh, 0) + Math.max(0, entradas.length - 1) * byeGapY;
+          let curY = targetMidY - totalBlocoH / 2;
+
+          entradas.forEach((ent, eIdx) => {
+            const hh = heights[eIdx];
+            itensOrdenados.push({
+              tipo: ent.tipo,
+              jogo: ent.tipo === 'JOGO' ? ent.partida : undefined,
+              bye: ent.tipo === 'BYE' ? ent : undefined,
+              h: hh,
+              desiredY: curY,
+              targetIdx: tIdx,
+            });
+            curY += hh + byeGapY;
+          });
+        });
+
+        for (let i = 0; i < itensOrdenados.length; i++) {
+          const minY = i === 0 ? treeTop : itensOrdenados[i - 1].desiredY + itensOrdenados[i - 1].h + byeGapY;
+          if (itensOrdenados[i].desiredY < minY) {
+            itensOrdenados[i].desiredY = minY;
+          }
+        }
+        for (let i = itensOrdenados.length - 1; i >= 0; i--) {
+          const maxY =
+            i === itensOrdenados.length - 1
+              ? treeBottom - itensOrdenados[i].h
+              : itensOrdenados[i + 1].desiredY - itensOrdenados[i].h - byeGapY;
+          if (itensOrdenados[i].desiredY > maxY) {
+            itensOrdenados[i].desiredY = Math.max(treeTop, maxY);
+          }
+        }
+
+        cardCentros[0] = itensOrdenados.map((item) => ({
+          tipo: item.tipo,
+          jogo: item.jogo,
+          bye: item.bye,
+          colX,
+          cardY: item.desiredY,
+          cardHAtual: item.h,
+          leftX: colX,
+          rightX: colX + colW,
+          midY: item.desiredY + item.h / 2,
+          numeroJogo: item.jogo?.numeroJogo ?? null,
+          escolaAId: item.jogo?.escolaAId || item.bye?.escolaId || '',
+          escolaBId: item.jogo?.escolaBId || '',
+          targetIdx: item.targetIdx,
+        }));
       } else {
         const prox = cardCentros[c + 1];
         const gruposPorAlvo = new Map<number, Array<{ jogo: PartidaEventoItem; slotPref: number; origIdx: number }>>();
@@ -844,9 +990,11 @@ export function gerarPdfChaveamentoVisual(
         }
 
         cardCentros[c] = itensOrdenados.map((item) => ({
+          tipo: 'JOGO',
           jogo: item.jogo,
           colX,
           cardY: item.desiredY,
+          cardHAtual: cardH,
           leftX: colX,
           rightX: colX + colW,
           midY: item.desiredY + cardH / 2,
@@ -891,10 +1039,13 @@ export function gerarPdfChaveamentoVisual(
       });
     }
 
-    // 3) Desenha cabeçalhos de coluna, cards das partidas e Disputa de 3º Lugar
+    // 3) Desenha cabeçalhos de coluna, cards das partidas (e BYEs) e Disputa de 3º Lugar
     fasesMataMata.forEach((col, colIdx) => {
       const colX = canvasX + padX + colIdx * (colW + gapX);
       const isFinalCol = col.fase === 'FINAL';
+      const temByesNaPrimeira = colIdx === 0 && analiseByes.totalByesPrimeiraFase > 0;
+      const byeIdsCol =
+        colIdx === 1 && analiseByes.totalByesPrimeiraFase > 0 ? analiseByes.byeIdsSegundaFase : undefined;
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
@@ -903,10 +1054,17 @@ export function gerarPdfChaveamentoVisual(
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(6.5);
       doc.setTextColor(148, 163, 184);
-      doc.text(`${col.jogos.length} jogo(s)`, colX + colW, canvasY + 8.5, { align: 'right' });
+      const countLabel = temByesNaPrimeira
+        ? `${col.jogos.length} jogo(s) · ${analiseByes.totalByesPrimeiraFase} BYE`
+        : `${col.jogos.length} jogo(s)`;
+      doc.text(countLabel, colX + colW, canvasY + 8.5, { align: 'right' });
 
       cardCentros[colIdx].forEach((pos) => {
-        desenharCardPartida(pos.jogo, pos.colX, pos.cardY, colW, cardH, isFinalCol);
+        if (pos.tipo === 'BYE' && pos.bye) {
+          desenharCardBye(pos.bye, pos.colX, pos.cardY, colW, pos.cardHAtual);
+        } else if (pos.jogo) {
+          desenharCardPartida(pos.jogo, pos.colX, pos.cardY, colW, pos.cardHAtual, isFinalCol, byeIdsCol);
+        }
       });
 
       if (isFinalCol && jogoTerceiro) {

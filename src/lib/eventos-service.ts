@@ -22,6 +22,7 @@ export const CATEGORIAS_EVENTOS = ['PRE_MIRIM', 'MIRIM', 'INFANTIL', 'INFANTO', 
 
 export const FASES_LABEL: Record<string, string> = {
   GRUPOS: 'Fase de Grupos',
+  PRELIMINAR: 'Fase Preliminar',
   OITAVAS: 'Oitavas de Final',
   QUARTAS: 'Quartas de Final',
   SEMIFINAL: 'Semifinal',
