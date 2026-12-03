@@ -19,6 +19,7 @@ import {
   Clock
 } from 'lucide-react';
 import { JegdStorage } from '@/lib/storage';
+import { JegdsRulesService } from '@/services/jegds-rules';
 import { ModalidadeConfig } from '@/types/jegd';
 
 /**
@@ -73,37 +74,20 @@ export default function ModalidadesPage() {
     if (curMun) setSiglaEvento(curMun.siglaEvento);
   }, []);
 
-  // Helper oficial das Etapas
+  // Helper oficial das Etapas (fonte única de verdade em JegdsRulesService)
   const getEtapaInfo = (modCodigo: string) => {
-    switch (modCodigo) {
-      case 'queimada':
-      case 'tenis_mesa':
-      case 'xadrez':
-        return {
-          etapa: 1,
-          rotulo: '1ª ETAPA',
-          data: '28/11/2026',
-          badge: 'bg-emerald-50 text-emerald-800 border-emerald-300'
-        };
-      case 'atletismo':
-      case 'beach_soccer':
-        return {
-          etapa: 2,
-          rotulo: '2ª ETAPA',
-          data: '05/12/2026',
-          badge: 'bg-cyan-50 text-cyan-800 border-cyan-300'
-        };
-      case 'futsal':
-      case 'futebol_campo':
-      case 'voleibol':
-      default:
-        return {
-          etapa: 3,
-          rotulo: '3ª ETAPA',
-          data: '12/12/2026',
-          badge: 'bg-amber-50 text-amber-800 border-amber-300'
-        };
-    }
+    const info = JegdsRulesService.getEtapaPorModalidade(modCodigo);
+    const badgePorEtapa: Record<number, string> = {
+      1: 'bg-emerald-50 text-emerald-800 border-emerald-300',
+      2: 'bg-cyan-50 text-cyan-800 border-cyan-300',
+      3: 'bg-amber-50 text-amber-800 border-amber-300',
+    };
+    return {
+      etapa: info.etapa,
+      rotulo: `${info.etapa}ª ETAPA`,
+      data: info.dataEvento,
+      badge: badgePorEtapa[info.etapa] || badgePorEtapa[3],
+    };
   };
 
   const modalidadesFiltradas = modalidades.filter(m => {

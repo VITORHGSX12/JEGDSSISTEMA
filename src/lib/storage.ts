@@ -221,6 +221,8 @@ export class JegdStorage {
             (
               sm.maxAtletas !== official.maxAtletas ||
               sm.minAtletas !== official.minAtletas ||
+              sm.dataEvento !== official.dataEvento ||
+              sm.prazoInscricao !== official.prazoInscricao ||
               JSON.stringify(sm.categoriasPermitidas) !== JSON.stringify(official.categoriasPermitidas) ||
               sm.descricao !== official.descricao
             )
@@ -228,6 +230,8 @@ export class JegdStorage {
             updatedMods = true;
             return {
               ...sm,
+              dataEvento: official.dataEvento,
+              prazoInscricao: official.prazoInscricao,
               minAtletas: official.minAtletas,
               maxAtletas: official.maxAtletas,
               categoriasPermitidas: official.categoriasPermitidas,

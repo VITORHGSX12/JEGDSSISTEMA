@@ -133,43 +133,32 @@ export default function EscolaInscricoesPage() {
   const [modalidadesEscolhidas, setModalidadesEscolhidas] = useState<ModalidadeCodigo[]>([]);
   const [provasAtletismo, setProvasAtletismo] = useState<string[]>([]);
 
-  // Helper oficial das Etapas
+  // Helper oficial das Etapas (fonte única de verdade em JegdsRulesService)
   const getEtapaInfo = (modCodigo: string) => {
-    switch (modCodigo) {
-      case 'queimada':
-      case 'tenis_mesa':
-      case 'xadrez':
-        return {
-          etapa: 1,
-          etapaNome: '1ª ETAPA OFICIAL',
-          data: '28/11/2026',
-          prazo: '21/11/2026',
-          corFundo: 'bg-emerald-50 border-emerald-300 text-emerald-900',
-          badge: 'bg-emerald-600 text-white'
-        };
-      case 'atletismo':
-      case 'beach_soccer':
-        return {
-          etapa: 2,
-          etapaNome: '2ª ETAPA OFICIAL',
-          data: '05/12/2026',
-          prazo: '28/11/2026',
-          corFundo: 'bg-cyan-50 border-cyan-300 text-cyan-900',
-          badge: 'bg-cyan-600 text-white'
-        };
-      case 'futsal':
-      case 'futebol_campo':
-      case 'voleibol':
-      default:
-        return {
-          etapa: 3,
-          etapaNome: '3ª ETAPA OFICIAL',
-          data: '12/12/2026',
-          prazo: '05/12/2026',
-          corFundo: 'bg-amber-50 border-amber-300 text-amber-900',
-          badge: 'bg-amber-600 text-white'
-        };
-    }
+    const info = JegdsRulesService.getEtapaPorModalidade(modCodigo);
+    const estiloPorEtapa: Record<number, { corFundo: string; badge: string }> = {
+      1: {
+        corFundo: 'bg-emerald-50 border-emerald-300 text-emerald-900',
+        badge: 'bg-emerald-600 text-white'
+      },
+      2: {
+        corFundo: 'bg-cyan-50 border-cyan-300 text-cyan-900',
+        badge: 'bg-cyan-600 text-white'
+      },
+      3: {
+        corFundo: 'bg-amber-50 border-amber-300 text-amber-900',
+        badge: 'bg-amber-600 text-white'
+      }
+    };
+    const estilo = estiloPorEtapa[info.etapa] || estiloPorEtapa[3];
+    return {
+      etapa: info.etapa,
+      etapaNome: info.etapaNome,
+      data: info.dataEvento,
+      prazo: info.prazoInscricao,
+      corFundo: estilo.corFundo,
+      badge: estilo.badge
+    };
   };
 
   useEffect(() => {
@@ -932,7 +921,7 @@ export default function EscolaInscricoesPage() {
                       type="button"
                       onClick={() => {
                         setFiltroEtapaForm(1);
-                        setModalidadeSelCodigo('queimada');
+                        setModalidadeSelCodigo('tenis_mesa');
                       }}
                       className={`px-2.5 py-1 rounded-md text-[10px] font-medium transition-colors whitespace-nowrap ${
                         filtroEtapaForm === 1

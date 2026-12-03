@@ -240,4 +240,25 @@ assert(
   '3 individuais (atletismo + xadrez + tenis_mesa) deve ser BLOQUEADO pelo Art. 13'
 );
 
+// 6. Testes do Calendário Oficial por Etapa
+console.log('\n6. Testes do Calendário Oficial por Etapa:');
+assert(
+  JegdsRulesService.getEtapaPorModalidade('tenis_mesa').etapa === 1 &&
+    JegdsRulesService.getEtapaPorModalidade('xadrez').etapa === 1,
+  '1ª Etapa deve conter Tênis de Mesa e Xadrez'
+);
+assert(
+  JegdsRulesService.getEtapaPorModalidade('futebol_campo').etapa === 2 &&
+    JegdsRulesService.getEtapaPorModalidade('futebol-campo').etapa === 2 &&
+    JegdsRulesService.getEtapaPorModalidade('atletismo').etapa === 2 &&
+    JegdsRulesService.getEtapaPorModalidade('beach_soccer').etapa === 2 &&
+    JegdsRulesService.getEtapaPorModalidade('queimada').etapa === 2,
+  '2ª Etapa deve conter Futebol de Campo, Atletismo, Beach Soccer e Queimada'
+);
+assert(
+  JegdsRulesService.getEtapaPorModalidade('futsal').etapa === 3 &&
+    JegdsRulesService.getEtapaPorModalidade('voleibol').etapa === 3,
+  '3ª Etapa deve conter Futsal e Voleibol'
+);
+
 console.log('\n🎉 TODOS OS TESTES DE REGRAS DE NEGÓCIO PASSARAM COM 100% DE SUCESSO!');

@@ -454,6 +454,42 @@ function isTbdPdf(id?: string | null): boolean {
   return !id || id.startsWith('TBD_');
 }
 
+function normalizarNomeEquipeCardPdf(nome: string): string {
+  return (nome || '')
+    .replace(/\(\s*Equipe\s+(\d+)\s*\)/gi, '(Eq. $1)')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function ajustarTextoEquipePdf(
+  doc: ReturnType<typeof criarDocumentoA4>,
+  nomeRaw: string,
+  maxWidthMm: number,
+  isBold: boolean
+): { texto: string; fontSize: number } {
+  const nome = normalizarNomeEquipeCardPdf(nomeRaw);
+  const tamanhos = [7.2, 6.8, 6.3];
+  doc.setFont('helvetica', isBold ? 'bold' : 'normal');
+
+  for (const sz of tamanhos) {
+    doc.setFontSize(sz);
+    if (doc.getTextWidth(nome) <= maxWidthMm) {
+      return { texto: nome, fontSize: sz };
+    }
+  }
+
+  // Preserva sufixos como "(Eq. 1)" / "(Eq. 2)" ao abreviar o nome da escola
+  doc.setFontSize(6.2);
+  const matchSufixo = nome.match(/^(.*?)(\s*\(Eq\.\s*\d+\))$/i);
+  const sufixo = matchSufixo ? matchSufixo[2] : '';
+  let base = matchSufixo ? matchSufixo[1].trim() : nome;
+
+  while (base.length > 4 && doc.getTextWidth(`${base}…${sufixo}`) > maxWidthMm) {
+    base = base.slice(0, -1).trimEnd();
+  }
+  return { texto: `${base}…${sufixo}`, fontSize: 6.2 };
+}
+
 export function gerarPdfChaveamentoVisual(
   chaveamento: ChaveamentoEventoItem,
   partidas: PartidaEventoItem[]
@@ -581,13 +617,13 @@ export function gerarPdfChaveamentoVisual(
     }
     doc.roundedRect(x, y, w, h, 2.5, 2.5, 'FD');
 
-    // Cabeçalho do card: J1 · 28/11 08:30 | Status
+    // Cabeçalho do card: J1 · 28/11 08:30 · Quadra 01 | Status
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.5);
+    doc.setFontSize(6.2);
     doc.setTextColor(148, 163, 184);
     const dataCurta = formatarDataBR(p.dataEvento).slice(0, 5);
     const localCurto = p.local ? ` · ${p.local.slice(0, 12)}` : '';
-    doc.text(`J${p.numeroJogo || '-'} · ${dataCurta} ${p.horario}${localCurto}`, x + 3, y + 5);
+    doc.text(`J${p.numeroJogo || '-'} · ${dataCurta} ${p.horario}${localCurto}`, x + 3, y + 4.5);
 
     const statusTxt =
       p.status === 'ENCERRADO'
@@ -603,10 +639,14 @@ export function gerarPdfChaveamentoVisual(
       p.status === 'AO_VIVO' ? 168 : encerrado ? 37 : 116,
       p.status === 'AO_VIVO' ? 120 : encerrado ? 64 : 139
     );
-    doc.text(statusTxt, x + w - 3, y + 5, { align: 'right' });
+    doc.text(statusTxt, x + w - 3, y + 4.5, { align: 'right' });
 
     // Duas linhas de equipe
-    const rowH = Math.min(9.5, (h - 10) / 2);
+    const compacto = h < 20;
+    const topOffset = compacto ? 5.6 : 6.6;
+    const gapLinhas = compacto ? 1.0 : 1.5;
+    const bottomPad = encerrado && p.detalhesPlacar ? 3.5 : 1.8;
+    const rowH = Math.min(8.8, Math.max(4.4, (h - topOffset - gapLinhas - bottomPad) / 2));
     const drawTeamRow = (
       ry: number,
       nome: string,
@@ -620,47 +660,48 @@ export function gerarPdfChaveamentoVisual(
       } else {
         doc.setFillColor(248, 250, 252);
       }
-      doc.roundedRect(x + 2.5, ry, w - 5, rowH, 1.5, 1.5, 'F');
+      doc.roundedRect(x + 2.2, ry, w - 4.4, rowH, 1.4, 1.4, 'F');
 
       // Barra lateral colorida
       if (venceu) doc.setFillColor(0, 168, 120);
       else if (perdeu) doc.setFillColor(251, 113, 133);
       else doc.setFillColor(203, 213, 225);
-      doc.rect(x + 2.5, ry, 1.1, rowH, 'F');
+      doc.rect(x + 2.2, ry, 1.0, rowH, 'F');
 
-      let textX = x + 5.5;
+      let textX = x + 4.8;
       if (!tbd) {
-        const cr = 3.1;
-        const cx = x + 7.5;
+        const cr = Math.min(2.6, rowH * 0.34);
+        const cx = x + 6.4;
         const cy = ry + rowH / 2;
         if (venceu) doc.setFillColor(0, 168, 120);
         else doc.setFillColor(226, 232, 240);
         doc.circle(cx, cy, cr, 'F');
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(5.5);
+        doc.setFontSize(compacto ? 4.8 : 5.2);
         if (venceu) doc.setTextColor(255, 255, 255);
         else doc.setTextColor(15, 37, 64);
-        doc.text(iniciaisEquipePdf(nome), cx, cy + 1.8, { align: 'center' });
-        textX = x + 12.2;
+        doc.text(iniciaisEquipePdf(nome), cx, cy + (compacto ? 1.5 : 1.7), { align: 'center' });
+        textX = x + 10.4;
       }
 
+      const maxNameWidth = Math.max(16, x + w - 9.0 - textX);
+      const { texto: nomeAjustado, fontSize } = ajustarTextoEquipePdf(doc, nome, maxNameWidth, venceu);
       doc.setFont('helvetica', venceu ? 'bold' : 'normal');
-      doc.setFontSize(7.5);
+      doc.setFontSize(fontSize);
       if (tbd || perdeu) doc.setTextColor(148, 163, 184);
       else doc.setTextColor(15, 37, 64);
-      const maxChars = Math.max(14, Math.floor((w - 22) / 1.85));
-      doc.text(nome.slice(0, maxChars), textX, ry + rowH / 2 + 2.2);
+      doc.text(nomeAjustado, textX, ry + rowH / 2 + fontSize * 0.28);
 
       // Placar à direita
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
+      doc.setFontSize(compacto ? 7.5 : 8.2);
       doc.setTextColor(venceu ? 0 : 15, venceu ? 168 : 37, venceu ? 120 : 64);
       const placarStr = encerrado || p.status === 'AO_VIVO' ? String(placar) : '—';
-      doc.text(placarStr, x + w - 4.5, ry + rowH / 2 + 2.4, { align: 'right' });
+      doc.text(placarStr, x + w - 3.8, ry + rowH / 2 + 2.3, { align: 'right' });
     };
 
-    const row1Y = y + 7.5;
-    const row2Y = row1Y + rowH + 1.8;
+    const row1Y = y + topOffset;
+    const row2Y = row1Y + rowH + gapLinhas;
     drawTeamRow(row1Y, p.escolaASigla || p.escolaANome, p.placarA, tbdA, venceuA, venceuB);
     drawTeamRow(row2Y, p.escolaBSigla || p.escolaBNome, p.placarB, tbdB, venceuB, venceuA);
 
@@ -691,20 +732,170 @@ export function gerarPdfChaveamentoVisual(
   if (fasesMataMata.length > 0) {
     const numCols = fasesMataMata.length;
     const padX = 8;
-    const padTop = 14;
-    const padBottom = 8;
-    const gapX = numCols <= 3 ? 12 : 8;
+    const padTop = 13;
+    const padBottom = 6;
+    const gapX = numCols <= 3 ? 12 : 8.5;
     const colW = (canvasW - padX * 2 - gapX * (numCols - 1)) / numCols;
-    const availH = canvasH - padTop - padBottom;
 
-    // Guardar posições centrais dos cards de cada coluna para desenhar conectores
-    const cardCentros: Array<Array<{ rightX: number; leftX: number; midY: number; numeroJogo: number | null; escolaAId: string; escolaBId: string }>> = [];
+    // Faixa fixa reservada na base do canto direito para Disputa de 3º Lugar (não desloca a Grande Final)
+    const terceiroBandH = jogoTerceiro ? 31 : 0;
+    const treeTop = canvasY + padTop;
+    const treeH = canvasH - padTop - padBottom - terceiroBandH;
+    const treeBottom = treeTop + treeH;
 
+    const maxCountInCol = Math.max(...fasesMataMata.map((c) => c.jogos.length), 1);
+    const minGapY = maxCountInCol > 4 ? 2.2 : 4.2;
+    const cardH = Math.min(30, Math.max(12.5, (treeH - (maxCountInCol - 1) * minGapY) / maxCountInCol));
+
+    type CardPosicao = {
+      jogo: PartidaEventoItem;
+      colX: number;
+      cardY: number;
+      leftX: number;
+      rightX: number;
+      midY: number;
+      numeroJogo: number | null;
+      escolaAId: string;
+      escolaBId: string;
+      targetIdx?: number;
+    };
+
+    const cardCentros: CardPosicao[][] = new Array(numCols);
+
+    // 1) Calcula posições da direita para a esquerda (Final centralizada -> fases anteriores alinhadas ao alvo real)
+    for (let c = numCols - 1; c >= 0; c--) {
+      const col = fasesMataMata[c];
+      const colX = canvasX + padX + c * (colW + gapX);
+      const count = col.jogos.length;
+
+      if (c === numCols - 1) {
+        const slotH = treeH / Math.max(1, count);
+        cardCentros[c] = col.jogos.map((jogo, jIdx) => {
+          const cardY = treeTop + jIdx * slotH + (slotH - cardH) / 2;
+          return {
+            jogo,
+            colX,
+            cardY,
+            leftX: colX,
+            rightX: colX + colW,
+            midY: cardY + cardH / 2,
+            numeroJogo: jogo.numeroJogo ?? null,
+            escolaAId: jogo.escolaAId,
+            escolaBId: jogo.escolaBId,
+          };
+        });
+      } else {
+        const prox = cardCentros[c + 1];
+        const gruposPorAlvo = new Map<number, Array<{ jogo: PartidaEventoItem; slotPref: number; origIdx: number }>>();
+
+        col.jogos.forEach((jogo, idx) => {
+          const refTag = jogo.numeroJogo ? `TBD_VENCEDOR_J${jogo.numeroJogo}` : null;
+          let targetIdx = refTag
+            ? prox.findIndex((t) => t.escolaAId === refTag || t.escolaBId === refTag)
+            : -1;
+          if (targetIdx === -1) {
+            targetIdx = Math.min(Math.floor(idx / 2), prox.length - 1);
+          }
+          const slotPref = refTag && prox[targetIdx]?.escolaBId === refTag ? 1 : 0;
+          if (!gruposPorAlvo.has(targetIdx)) gruposPorAlvo.set(targetIdx, []);
+          gruposPorAlvo.get(targetIdx)!.push({ jogo, slotPref, origIdx: idx });
+        });
+
+        const itensOrdenados: Array<{ jogo: PartidaEventoItem; desiredY: number; targetIdx: number }> = [];
+        const alvoKeys = Array.from(gruposPorAlvo.keys()).sort((a, b) => a - b);
+
+        for (const tIdx of alvoKeys) {
+          const feeders = gruposPorAlvo
+            .get(tIdx)!
+            .sort((a, b) => (a.slotPref !== b.slotPref ? a.slotPref - b.slotPref : a.origIdx - b.origIdx));
+          const targetMidY = prox[tIdx].midY;
+
+          if (feeders.length === 1) {
+            itensOrdenados.push({
+              jogo: feeders[0].jogo,
+              desiredY: targetMidY - cardH / 2,
+              targetIdx: tIdx,
+            });
+          } else {
+            const totalH = feeders.length * cardH + (feeders.length - 1) * minGapY;
+            const startY = targetMidY - totalH / 2;
+            feeders.forEach((f, fIdx) => {
+              itensOrdenados.push({
+                jogo: f.jogo,
+                desiredY: startY + fIdx * (cardH + minGapY),
+                targetIdx: tIdx,
+              });
+            });
+          }
+        }
+
+        // Resolve colisões e garante permanência dentro de [treeTop, treeBottom]
+        for (let i = 0; i < itensOrdenados.length; i++) {
+          const minY = i === 0 ? treeTop : itensOrdenados[i - 1].desiredY + cardH + minGapY;
+          if (itensOrdenados[i].desiredY < minY) {
+            itensOrdenados[i].desiredY = minY;
+          }
+        }
+        for (let i = itensOrdenados.length - 1; i >= 0; i--) {
+          const maxY = i === itensOrdenados.length - 1 ? treeBottom - cardH : itensOrdenados[i + 1].desiredY - cardH - minGapY;
+          if (itensOrdenados[i].desiredY > maxY) {
+            itensOrdenados[i].desiredY = Math.max(treeTop, maxY);
+          }
+        }
+
+        cardCentros[c] = itensOrdenados.map((item) => ({
+          jogo: item.jogo,
+          colX,
+          cardY: item.desiredY,
+          leftX: colX,
+          rightX: colX + colW,
+          midY: item.desiredY + cardH / 2,
+          numeroJogo: item.jogo.numeroJogo ?? null,
+          escolaAId: item.jogo.escolaAId,
+          escolaBId: item.jogo.escolaBId,
+          targetIdx: item.targetIdx,
+        }));
+      }
+    }
+
+    // 2) Desenha conectores ortogonais por baixo dos cards
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.45);
+    for (let c = 0; c < cardCentros.length - 1; c++) {
+      const atual = cardCentros[c];
+      const prox = cardCentros[c + 1];
+      if (!atual || !prox || atual.length === 0 || prox.length === 0) continue;
+
+      const midX = atual[0].rightX + gapX / 2;
+      const porAlvo = new Map<number, CardPosicao[]>();
+
+      atual.forEach((orig, idx) => {
+        const tIdx = orig.targetIdx ?? Math.min(Math.floor(idx / 2), prox.length - 1);
+        if (!porAlvo.has(tIdx)) porAlvo.set(tIdx, []);
+        porAlvo.get(tIdx)!.push(orig);
+      });
+
+      porAlvo.forEach((origens, tIdx) => {
+        const target = prox[tIdx];
+        if (!target) return;
+        origens.forEach((orig) => {
+          doc.line(orig.rightX, orig.midY, midX, orig.midY);
+        });
+        const ys = [...origens.map((o) => o.midY), target.midY];
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+        if (maxY - minY > 0.2) {
+          doc.line(midX, minY, midX, maxY);
+        }
+        doc.line(midX, target.midY, target.leftX, target.midY);
+      });
+    }
+
+    // 3) Desenha cabeçalhos de coluna, cards das partidas e Disputa de 3º Lugar
     fasesMataMata.forEach((col, colIdx) => {
       const colX = canvasX + padX + colIdx * (colW + gapX);
       const isFinalCol = col.fase === 'FINAL';
 
-      // Cabeçalho da coluna
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
       doc.setTextColor(15, 37, 64);
@@ -714,67 +905,26 @@ export function gerarPdfChaveamentoVisual(
       doc.setTextColor(148, 163, 184);
       doc.text(`${col.jogos.length} jogo(s)`, colX + colW, canvasY + 8.5, { align: 'right' });
 
-      const count = col.jogos.length;
-      const areaColH = isFinalCol && jogoTerceiro ? availH * 0.56 : availH;
-      const cardH = Math.min(34, Math.max(24, (areaColH - (count - 1) * 6) / count));
-      const slotH = areaColH / count;
-
-      const centrosCol: Array<{ rightX: number; leftX: number; midY: number; numeroJogo: number | null; escolaAId: string; escolaBId: string }> = [];
-
-      col.jogos.forEach((jogo, jIdx) => {
-        const cardY = canvasY + padTop + jIdx * slotH + (slotH - cardH) / 2;
-        desenharCardPartida(jogo, colX, cardY, colW, cardH, isFinalCol);
-        centrosCol.push({
-          leftX: colX,
-          rightX: colX + colW,
-          midY: cardY + cardH / 2,
-          numeroJogo: jogo.numeroJogo ?? null,
-          escolaAId: jogo.escolaAId,
-          escolaBId: jogo.escolaBId,
-        });
+      cardCentros[colIdx].forEach((pos) => {
+        desenharCardPartida(pos.jogo, pos.colX, pos.cardY, colW, cardH, isFinalCol);
       });
 
-      cardCentros.push(centrosCol);
-
-      // Disputa de 3º lugar abaixo da Grande Final
       if (isFinalCol && jogoTerceiro) {
-        const sepY = canvasY + padTop + areaColH + 4;
+        const sepY = treeBottom + 3.5;
         doc.setDrawColor(203, 213, 225);
         doc.setLineWidth(0.25);
         doc.line(colX, sepY, colX + colW, sepY);
 
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.5);
+        doc.setFontSize(7.2);
         doc.setTextColor(71, 85, 105);
-        doc.text('DISPUTA DE 3º LUGAR', colX, sepY + 6);
+        doc.text('DISPUTA DE 3º LUGAR', colX, sepY + 5);
 
-        const card3Y = sepY + 9;
-        const card3H = Math.min(32, canvasY + canvasH - padBottom - card3Y);
+        const card3Y = sepY + 7;
+        const card3H = Math.min(23, canvasY + canvasH - padBottom - card3Y);
         desenharCardPartida(jogoTerceiro, colX, card3Y, colW, card3H, false);
       }
     });
-
-    // Desenhar linhas conectoras ortogonais entre rodadas (ligando cada jogo ao seu destino real)
-    doc.setDrawColor(203, 213, 225);
-    doc.setLineWidth(0.45);
-    for (let c = 0; c < cardCentros.length - 1; c++) {
-      const atual = cardCentros[c];
-      const prox = cardCentros[c + 1];
-      if (atual.length === 0 || prox.length === 0) continue;
-
-      const midX = atual[0].rightX + gapX / 2;
-
-      atual.forEach((orig, idx) => {
-        const refTag = orig.numeroJogo ? `TBD_VENCEDOR_J${orig.numeroJogo}` : null;
-        const targetByRef = refTag
-          ? prox.find((t) => t.escolaAId === refTag || t.escolaBId === refTag)
-          : undefined;
-        const target = targetByRef || prox[Math.min(Math.floor(idx / 2), prox.length - 1)];
-        doc.line(orig.rightX, orig.midY, midX, orig.midY);
-        doc.line(midX, orig.midY, midX, target.midY);
-        doc.line(midX, target.midY, target.leftX, target.midY);
-      });
-    }
   } else {
     // Fallback para Pontos Corridos (grade visual de cards 3 por linha)
     const cols = 3;

@@ -24,6 +24,7 @@ import {
   Building2,
 } from 'lucide-react';
 import { JegdStorage } from '@/lib/storage';
+import { JegdsRulesService, MODALIDADES_JEGDS } from '@/services/jegds-rules';
 import { EventosBundle, NoticiaEventoItem } from '@/types/eventos';
 import {
   EventosApi,
@@ -71,10 +72,10 @@ const ORDEM_CATEGORIAS: Record<string, number> = {
 };
 
 const ETAPAS_DIA_CONFIG = [
-  { id: 'ETAPA1', label: '1ª Etapa (28/11)', sub: 'Queimada, Tênis de Mesa & Xadrez', codigos: ['queimada', 'tenis-mesa', 'xadrez'] },
-  { id: 'ETAPA2', label: '2ª Etapa (05/12)', sub: 'Atletismo & Beach Soccer', codigos: ['atletismo', 'beach-soccer'] },
-  { id: 'ETAPA3', label: '3ª Etapa (12/12)', sub: 'Futsal, Futebol & Vôlei', codigos: ['futsal', 'futebol-campo', 'voleibol'] },
-  { id: 'TODAS', label: 'Todas as Etapas', sub: 'Todas as modalidades', codigos: [] as string[] },
+  { id: 'ETAPA1', etapa: 1 as number | null, label: '1ª Etapa (28/11)', sub: 'Tênis de Mesa & Xadrez' },
+  { id: 'ETAPA2', etapa: 2 as number | null, label: '2ª Etapa (05/12)', sub: 'Futebol de Campo, Atletismo, Beach Soccer & Queimada' },
+  { id: 'ETAPA3', etapa: 3 as number | null, label: '3ª Etapa (12/12)', sub: 'Futsal & Vôlei' },
+  { id: 'TODAS', etapa: null as number | null, label: 'Todas as Etapas', sub: 'Todas as modalidades' },
 ] as const;
 
 export default function EventosDoDiaPage() {
@@ -196,22 +197,31 @@ export default function EventosDoDiaPage() {
   }, [todosAtletasPublicos]);
 
   const atletasDoDiaFiltrados = useMemo(() => {
-    const codsEtapa = etapaSelecionadaObj.codigos;
+    const etapaNum = etapaSelecionadaObj.etapa;
     const termo = buscaAtleta.trim().toLowerCase();
 
     return todosAtletasPublicos
       .map((a) => {
         const modsNaEtapa =
-          codsEtapa.length === 0
+          etapaNum === null
             ? a.modalidades
-            : a.modalidades.filter((m) => (codsEtapa as readonly string[]).includes(m.codigo));
+            : a.modalidades.filter(
+                (m) => JegdsRulesService.getEtapaPorModalidade(m.codigo).etapa === etapaNum
+              );
         return { ...a, modsNaEtapa };
       })
       .filter((a) => {
         if (a.modsNaEtapa.length === 0) return false;
         if (filtroEscolaAtleta !== 'TODAS' && a.escolaId !== filtroEscolaAtleta) return false;
         if (filtroCatAtleta !== 'TODAS' && a.categoria !== filtroCatAtleta) return false;
-        if (filtroModAtleta !== 'TODAS' && !a.modsNaEtapa.some((m) => m.codigo === filtroModAtleta)) return false;
+        if (
+          filtroModAtleta !== 'TODAS' &&
+          !a.modsNaEtapa.some(
+            (m) => JegdsRulesService.normalizarCodigoModalidade(m.codigo) === filtroModAtleta
+          )
+        ) {
+          return false;
+        }
         if (termo) {
           const bateNome = a.nomeCompleto.toLowerCase().includes(termo);
           const bateEsc = a.escolaNome.toLowerCase().includes(termo) || a.escolaSigla.toLowerCase().includes(termo);
@@ -780,14 +790,17 @@ export default function EventosDoDiaPage() {
               className="px-3 py-2 rounded-xl bg-[#F7F9F8] border border-[#E2EAE5] text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#00A878]"
             >
               <option value="TODAS">Todas Modalidades</option>
-              {(etapaSelecionadaObj.codigos.length > 0
-                ? etapaSelecionadaObj.codigos
-                : ['queimada', 'tenis-mesa', 'xadrez', 'atletismo', 'beach-soccer', 'futsal', 'futebol-campo', 'voleibol']
-              ).map((cod) => (
-                <option key={cod} value={cod}>
-                  {cod.replace('-', ' ').toUpperCase()}
-                </option>
-              ))}
+              {Object.values(MODALIDADES_JEGDS)
+                .filter(
+                  (m) =>
+                    etapaSelecionadaObj.etapa === null ||
+                    JegdsRulesService.getEtapaPorModalidade(m.codigo).etapa === etapaSelecionadaObj.etapa
+                )
+                .map((m) => (
+                  <option key={m.codigo} value={m.codigo}>
+                    {m.nome}
+                  </option>
+                ))}
             </select>
 
             <select

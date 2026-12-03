@@ -45,17 +45,14 @@ interface AbaCrachaLogisticaProps {
 }
 
 function getEtapaModalidade(codigo: string): { etapa: number; label: string; badgeClass: string } {
-  switch (codigo) {
-    case 'queimada':
-    case 'tenis_mesa':
-    case 'xadrez':
-      return { etapa: 1, label: '1ª Etapa', badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
-    case 'atletismo':
-    case 'beach_soccer':
-      return { etapa: 2, label: '2ª Etapa', badgeClass: 'bg-sky-50 text-sky-800 border-sky-200' };
-    default:
-      return { etapa: 3, label: '3ª Etapa', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' };
+  const { etapa } = JegdsRulesService.getEtapaPorModalidade(codigo);
+  if (etapa === 1) {
+    return { etapa: 1, label: '1ª Etapa', badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
   }
+  if (etapa === 2) {
+    return { etapa: 2, label: '2ª Etapa', badgeClass: 'bg-sky-50 text-sky-800 border-sky-200' };
+  }
+  return { etapa: 3, label: '3ª Etapa', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' };
 }
 
 export function AbaCrachaLogistica({

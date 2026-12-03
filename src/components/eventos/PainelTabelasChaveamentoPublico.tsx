@@ -577,22 +577,24 @@ export function PainelTabelasChaveamentoPublico({
                                     </div>
                                   ))}
                                 </div>
-
-                                {/* Disputa de 3º lugar abaixo da Final */}
-                                {isFinalCol && jogoTerceiro && (
-                                  <div className="mt-6 pt-4 border-t border-dashed border-[#C5D3CA] space-y-2.5">
-                                    <div className="px-3 py-1 rounded-lg bg-[#E9EFEA] text-center">
-                                      <span className="text-[11px] font-bold text-slate-600 uppercase">
-                                        Disputa de 3º Lugar
-                                      </span>
-                                    </div>
-                                    {renderCardBracketFifa(jogoTerceiro, false)}
-                                  </div>
-                                )}
                               </div>
                             );
                           })}
                         </div>
+
+                        {/* Disputa de 3º lugar abaixo da árvore para manter a Final centralizada */}
+                        {jogoTerceiro && (
+                          <div className="mt-5 pt-4 border-t border-dashed border-[#C5D3CA] flex justify-end min-w-max">
+                            <div className="w-[245px] space-y-2.5">
+                              <div className="px-3 py-1 rounded-lg bg-[#E9EFEA] text-center">
+                                <span className="text-[11px] font-bold text-slate-600 uppercase">
+                                  Disputa de 3º Lugar
+                                </span>
+                              </div>
+                              {renderCardBracketFifa(jogoTerceiro, false)}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
 

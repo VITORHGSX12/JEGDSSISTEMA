@@ -25,8 +25,8 @@ export const MODALIDADES_JEGDS: Record<ModalidadeCodigoJEGDS, ModalidadeInfo> = 
     codigo: 'queimada',
     nome: 'Queimada',
     tipo: 'COLETIVA',
-    dataEvento: '2026-11-28',
-    prazoInscricaoPadrao: '2026-11-21',
+    dataEvento: '2026-12-05',
+    prazoInscricaoPadrao: '2026-11-28',
     limiteMinElenco: 8,
     limiteMaxElenco: 8
   },
@@ -75,8 +75,8 @@ export const MODALIDADES_JEGDS: Record<ModalidadeCodigoJEGDS, ModalidadeInfo> = 
     codigo: 'futebol_campo',
     nome: 'Futebol de Campo',
     tipo: 'COLETIVA',
-    dataEvento: '2026-12-12',
-    prazoInscricaoPadrao: '2026-12-05',
+    dataEvento: '2026-12-05',
+    prazoInscricaoPadrao: '2026-11-28',
     limiteMinElenco: 12,
     limiteMaxElenco: 22
   },
@@ -334,31 +334,44 @@ export class JegdsRulesService {
   }
 
   /**
+   * Normaliza códigos de modalidade (aceita hífen ou underscore).
+   */
+  public static normalizarCodigoModalidade(codigo: string): string {
+    return (codigo || '').trim().toLowerCase().replace(/-/g, '_');
+  }
+
+  /**
    * Retorna a etapa oficial do regulamento em que a modalidade é disputada.
    */
-  public static getEtapaPorModalidade(modalidade: ModalidadeCodigoJEGDS): {
+  public static getEtapaPorModalidade(modalidade: ModalidadeCodigoJEGDS | string): {
     etapa: number;
     etapaNome: string;
     dataEvento: string;
     prazoInscricao: string;
     descricao: string;
   } {
-    if (modalidade === 'queimada' || modalidade === 'tenis_mesa' || modalidade === 'xadrez') {
+    const modNorm = this.normalizarCodigoModalidade(modalidade);
+    if (modNorm === 'tenis_mesa' || modNorm === 'xadrez') {
       return {
         etapa: 1,
         etapaNome: '1ª ETAPA OFICIAL',
         dataEvento: '28/11/2026',
         prazoInscricao: '21/11/2026',
-        descricao: 'Queimada (8 atletas), Tênis de Mesa (até 4 atletas) e Xadrez (até 4 atletas)'
+        descricao: 'Tênis de Mesa (até 4 atletas) e Xadrez (até 4 atletas)'
       };
     }
-    if (modalidade === 'atletismo' || modalidade === 'beach_soccer') {
+    if (
+      modNorm === 'futebol_campo' ||
+      modNorm === 'atletismo' ||
+      modNorm === 'beach_soccer' ||
+      modNorm === 'queimada'
+    ) {
       return {
         etapa: 2,
         etapaNome: '2ª ETAPA OFICIAL',
         dataEvento: '05/12/2026',
         prazoInscricao: '28/11/2026',
-        descricao: 'Atletismo (até 8 atletas) e Beach Soccer (5 a 10 atletas)'
+        descricao: 'Futebol de Campo (até 2 times), Atletismo (até 8 atletas), Beach Soccer (5 a 10 atletas) e Queimada (8 atletas)'
       };
     }
     return {
@@ -366,7 +379,7 @@ export class JegdsRulesService {
       etapaNome: '3ª ETAPA OFICIAL',
       dataEvento: '12/12/2026',
       prazoInscricao: '05/12/2026',
-      descricao: 'Futsal (até 2 times), Futebol de Campo (até 2 times) e Voleibol'
+      descricao: 'Futsal (até 2 times) e Voleibol'
     };
   }
 

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Escola, Atleta, InscricaoEquipe } from '@/types/jegd';
 import { JegdPdfGenerator } from '@/lib/pdf-generator';
+import { JegdsRulesService } from '@/services/jegds-rules';
 
 export interface AlertaInconsistencia {
   tipo: string;
@@ -53,10 +54,10 @@ const ORDEM_CAT: Record<string, number> = {
 };
 
 const ETAPAS_FILTRO = [
-  { id: 'TODAS', label: 'Todas as Etapas', codigos: [] as string[] },
-  { id: 'ETAPA1', label: '1ª Etapa (Queimada, Tênis de Mesa & Xadrez)', codigos: ['queimada', 'tenis-mesa', 'xadrez'] },
-  { id: 'ETAPA2', label: '2ª Etapa (Atletismo & Beach Soccer)', codigos: ['atletismo', 'beach-soccer'] },
-  { id: 'ETAPA3', label: '3ª Etapa (Futsal, Futebol & Vôlei)', codigos: ['futsal', 'futebol-campo', 'voleibol'] },
+  { id: 'TODAS', etapa: null as number | null, label: 'Todas as Etapas' },
+  { id: 'ETAPA1', etapa: 1, label: '1ª Etapa (Tênis de Mesa & Xadrez)' },
+  { id: 'ETAPA2', etapa: 2, label: '2ª Etapa (Futebol de Campo, Atletismo, Beach Soccer & Queimada)' },
+  { id: 'ETAPA3', etapa: 3, label: '3ª Etapa (Futsal & Vôlei)' },
 ] as const;
 
 function formatarDataCurtaBR(iso?: string): string {
@@ -190,9 +191,10 @@ export function AbaHomologacao({
     return inscricoes
       .filter((insc) => {
         if (filtroStatus !== 'TODOS' && insc.status !== filtroStatus) return false;
-        if (etapaObj.codigos.length > 0) {
-          const cod = (insc.modalidadeCodigo || '').toLowerCase();
-          if (!(etapaObj.codigos as readonly string[]).includes(cod)) return false;
+        if (etapaObj.etapa !== null) {
+          if (JegdsRulesService.getEtapaPorModalidade(insc.modalidadeCodigo).etapa !== etapaObj.etapa) {
+            return false;
+          }
         }
         if (termo) {
           const esc = escolaPorId.get(insc.escolaId);

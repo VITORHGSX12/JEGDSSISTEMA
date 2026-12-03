@@ -884,33 +884,92 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
     return { grupos: [{ nome: 'Final Direta', participantes: emb }], partidas };
   }
 
-  // --- MODO B: MATA-MATA DIRETO (Eliminatória Simples com BYEs oficiais) ---
+  // --- MODO B: MATA-MATA DIRETO (Eliminatória Simples com BYEs balanceados) ---
   if (formato === 'MATA_MATA') {
-    const emb = embaralharComSeed(participantes, seed);
-    const n = emb.length;
+    const embBruto = embaralharComSeed(participantes, seed);
+    const n = embBruto.length;
     let potencia = 2;
     while (potencia < n) potencia *= 2;
     const totalByes = potencia - n;
+    const numSlotsPrimeiraRodada = potencia / 2;
+
+    // Separa equipes da mesma escola (ex.: Equipe 1 e Equipe 2) em metades opostas quando possível
+    const emb: ParticipanteChaveamento[] = [];
+    const metadeSuperior: ParticipanteChaveamento[] = [];
+    const metadeInferior: ParticipanteChaveamento[] = [];
+    const contagemEscola = new Map<string, number>();
+    for (const p of embBruto) {
+      const idx = contagemEscola.get(p.escolaId) || 0;
+      contagemEscola.set(p.escolaId, idx + 1);
+      if (idx % 2 === 0 && metadeSuperior.length <= metadeInferior.length) {
+        metadeSuperior.push(p);
+      } else if (idx % 2 === 1 && metadeInferior.length < Math.ceil(n / 2)) {
+        metadeInferior.push(p);
+      } else if (metadeSuperior.length <= metadeInferior.length) {
+        metadeSuperior.push(p);
+      } else {
+        metadeInferior.push(p);
+      }
+    }
+    const maxLen = Math.max(metadeSuperior.length, metadeInferior.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (metadeSuperior[i]) emb.push(metadeSuperior[i]);
+      if (metadeInferior[i]) emb.push(metadeInferior[i]);
+    }
 
     const faseInicial =
       potencia === 16 ? 'OITAVAS' : potencia === 8 ? 'QUARTAS' : potencia === 4 ? 'SEMIFINAL' : 'FINAL';
 
-    // Os primeiros `totalByes` são cabeças de chave que avançam direto (BYE)
+    // Ordem balanceada de distribuição de BYEs nos slots da 2ª fase (seeding padrão de chaveamento)
+    const gerarOrdemBalanceada = (qtdSlots: number): number[] => {
+      let seedsAtSlots = [0];
+      while (seedsAtSlots.length < qtdSlots) {
+        const proxTam = seedsAtSlots.length * 2;
+        const prox: number[] = [];
+        seedsAtSlots.forEach((s, idx) => {
+          const comp = proxTam - 1 - s;
+          if (idx % 2 === 0) {
+            prox.push(s, comp);
+          } else {
+            prox.push(comp, s);
+          }
+        });
+        seedsAtSlots = prox;
+      }
+      const slotPorSeed = new Array<number>(seedsAtSlots.length);
+      seedsAtSlots.forEach((seedIdx, slotIdx) => {
+        slotPorSeed[seedIdx] = slotIdx;
+      });
+      return slotPorSeed;
+    };
+
+    const ordemSlots = gerarOrdemBalanceada(numSlotsPrimeiraRodada);
+    const slotsByeSet = new Set(ordemSlots.slice(0, totalByes));
+
+    // Os primeiros `totalByes` ocupam os slots balanceados de BYE; os demais jogam a 1ª fase
     const cabecasComBye = emb.slice(0, totalByes);
     const jogamPrimeiraFase = emb.slice(totalByes);
 
-    const vencedoresSlots: { id?: string; label: string; participante?: ParticipanteChaveamento }[] = [];
+    const vencedoresSlots: { id?: string; label: string; participante?: ParticipanteChaveamento }[] = new Array(
+      numSlotsPrimeiraRodada
+    );
     const jogosSemifinalInicial: number[] = [];
 
-    // Cabeças que passaram direto por BYE
-    cabecasComBye.forEach((p) => {
-      vencedoresSlots.push({ label: p.sigla, participante: p });
-    });
+    // Preenche BYEs nos slots balanceados
+    let idxBye = 0;
+    for (const slotIdx of ordemSlots) {
+      if (slotsByeSet.has(slotIdx) && idxBye < cabecasComBye.length) {
+        const p = cabecasComBye[idxBye++];
+        vencedoresSlots[slotIdx] = { label: p.sigla, participante: p };
+      }
+    }
 
-    // Confrontos reais da 1ª fase
-    for (let i = 0; i < jogamPrimeiraFase.length; i += 2) {
-      const a = jogamPrimeiraFase[i];
-      const b = jogamPrimeiraFase[i + 1];
+    // Cria confrontos reais da 1ª fase na ordem top-to-bottom dos slots restantes
+    let idxJog = 0;
+    for (let slotIdx = 0; slotIdx < numSlotsPrimeiraRodada; slotIdx++) {
+      if (vencedoresSlots[slotIdx]) continue;
+      const a = jogamPrimeiraFase[idxJog++];
+      const b = jogamPrimeiraFase[idxJog++];
       if (!a || !b) continue;
       const { horario, local } = proximoSlot();
       const jNum = numJogo++;
@@ -934,11 +993,11 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
         escolaBSigla: b.sigla,
         observacao: `Eliminatória Direta — Jogo ${jNum}`,
       });
-      vencedoresSlots.push({ id: `TBD_VENCEDOR_J${jNum}`, label: `Vencedor J${jNum}` });
+      vencedoresSlots[slotIdx] = { id: `TBD_VENCEDOR_J${jNum}`, label: `Vencedor J${jNum}` };
     }
 
     if (faseInicial === 'SEMIFINAL' && incluirTerceiroLugar && jogosSemifinalInicial.length === 2) {
-      const { horario, local } = proximoSlot();
+      const slot3 = locais.length >= 2 ? { horario: '', local: '' } : proximoSlot();
       partidas.push({
         numeroJogo: numJogo++,
         modalidadeCodigo,
@@ -948,8 +1007,8 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
         fase: 'TERCEIRO_LUGAR',
         grupo: null,
         dataEvento,
-        horario,
-        local,
+        horario: slot3.horario,
+        local: slot3.local,
         escolaAId: `TBD_PERDEDOR_J${jogosSemifinalInicial[0]}`,
         escolaANome: `Perdedor J${jogosSemifinalInicial[0]}`,
         escolaASigla: `Perd. J${jogosSemifinalInicial[0]}`,
@@ -969,11 +1028,45 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
     };
 
     let faseAtual = ordemFases[faseInicial];
-    let slotsAtuais = vencedoresSlots;
+    let slotsAtuais = vencedoresSlots.filter(Boolean);
 
     while (faseAtual && slotsAtuais.length >= 2) {
       const proximosSlots: { id?: string; label: string; participante?: ParticipanteChaveamento }[] = [];
       const jogosSemifinal: number[] = [];
+
+      // Quando há 2+ quadras e esta é a FINAL com 3º lugar, reserva a quadra principal (slot 1) para a Grande Final
+      if (faseAtual === 'FINAL' && incluirTerceiroLugar && locais.length >= 2) {
+        const sA = slotsAtuais[0];
+        const sB = slotsAtuais[1];
+        const slotFinalPrincipal = proximoSlot(); // locais[0] (Quadra 01)
+        const terceiroExistente = partidas.find((p) => p.fase === 'TERCEIRO_LUGAR');
+        const slotTerceiro = proximoSlot(); // locais[1] (Quadra 02)
+        if (terceiroExistente) {
+          terceiroExistente.horario = slotTerceiro.horario;
+          terceiroExistente.local = slotTerceiro.local;
+        }
+        const jNum = numJogo++;
+        partidas.push({
+          numeroJogo: jNum,
+          modalidadeCodigo,
+          modalidadeNome,
+          categoria,
+          sexo,
+          fase: 'FINAL',
+          grupo: null,
+          dataEvento,
+          horario: slotFinalPrincipal.horario,
+          local: slotFinalPrincipal.local,
+          escolaAId: sA.participante ? sA.participante.id : sA.id || `TBD_${sA.label}`,
+          escolaANome: sA.participante ? sA.participante.nome : sA.label,
+          escolaASigla: sA.participante ? sA.participante.sigla : sA.label,
+          escolaBId: sB.participante ? sB.participante.id : sB.id || `TBD_${sB.label}`,
+          escolaBNome: sB.participante ? sB.participante.nome : sB.label,
+          escolaBSigla: sB.participante ? sB.participante.sigla : sB.label,
+          observacao: `FINAL — ${sA.label} × ${sB.label}`,
+        });
+        break;
+      }
 
       for (let i = 0; i < slotsAtuais.length; i += 2) {
         const sA = slotsAtuais[i];
@@ -1006,9 +1099,9 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
         proximosSlots.push({ id: `TBD_VENCEDOR_J${jNum}`, label: `Vencedor J${jNum}` });
       }
 
-      // Disputa de 3º lugar antes da Final
+      // Disputa de 3º lugar antes da Final (com 1 quadra usa o próximo horário; com 2+ quadras será ajustada para Quadra 02 na iteração FINAL)
       if (faseAtual === 'SEMIFINAL' && incluirTerceiroLugar && jogosSemifinal.length === 2) {
-        const { horario, local } = proximoSlot();
+        const slot3 = locais.length >= 2 ? { horario: '', local: '' } : proximoSlot();
         partidas.push({
           numeroJogo: numJogo++,
           modalidadeCodigo,
@@ -1018,8 +1111,8 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
           fase: 'TERCEIRO_LUGAR',
           grupo: null,
           dataEvento,
-          horario,
-          local,
+          horario: slot3.horario,
+          local: slot3.local,
           escolaAId: `TBD_PERDEDOR_J${jogosSemifinal[0]}`,
           escolaANome: `Perdedor J${jogosSemifinal[0]}`,
           escolaASigla: `Perd. J${jogosSemifinal[0]}`,
@@ -1131,6 +1224,7 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
     });
 
     if (incluirTerceiroLugar) {
+      const slotFin = locais.length >= 2 ? proximoSlot() : null;
       const slot3 = proximoSlot();
       partidas.push({
         numeroJogo: numJogo++,
@@ -1151,28 +1245,48 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
         escolaBSigla: `Perd. SF2`,
         observacao: 'Disputa de 3º Lugar',
       });
+      const slotFinalDef = slotFin || proximoSlot();
+      partidas.push({
+        numeroJogo: numJogo++,
+        modalidadeCodigo,
+        modalidadeNome,
+        categoria,
+        sexo,
+        fase: 'FINAL',
+        grupo: null,
+        dataEvento,
+        horario: slotFinalDef.horario,
+        local: slotFinalDef.local,
+        escolaAId: `TBD_VENCEDOR_J${sf1Num}`,
+        escolaANome: `Vencedor Semifinal 1 (J${sf1Num})`,
+        escolaASigla: `Venc. SF1`,
+        escolaBId: `TBD_VENCEDOR_J${sf2Num}`,
+        escolaBNome: `Vencedor Semifinal 2 (J${sf2Num})`,
+        escolaBSigla: `Venc. SF2`,
+        observacao: 'Grande Final',
+      });
+    } else {
+      const slotFin = proximoSlot();
+      partidas.push({
+        numeroJogo: numJogo++,
+        modalidadeCodigo,
+        modalidadeNome,
+        categoria,
+        sexo,
+        fase: 'FINAL',
+        grupo: null,
+        dataEvento,
+        horario: slotFin.horario,
+        local: slotFin.local,
+        escolaAId: `TBD_VENCEDOR_J${sf1Num}`,
+        escolaANome: `Vencedor Semifinal 1 (J${sf1Num})`,
+        escolaASigla: `Venc. SF1`,
+        escolaBId: `TBD_VENCEDOR_J${sf2Num}`,
+        escolaBNome: `Vencedor Semifinal 2 (J${sf2Num})`,
+        escolaBSigla: `Venc. SF2`,
+        observacao: 'Grande Final',
+      });
     }
-
-    const slotFin = proximoSlot();
-    partidas.push({
-      numeroJogo: numJogo++,
-      modalidadeCodigo,
-      modalidadeNome,
-      categoria,
-      sexo,
-      fase: 'FINAL',
-      grupo: null,
-      dataEvento,
-      horario: slotFin.horario,
-      local: slotFin.local,
-      escolaAId: `TBD_VENCEDOR_J${sf1Num}`,
-      escolaANome: `Vencedor Semifinal 1 (J${sf1Num})`,
-      escolaASigla: `Venc. SF1`,
-      escolaBId: `TBD_VENCEDOR_J${sf2Num}`,
-      escolaBNome: `Vencedor Semifinal 2 (J${sf2Num})`,
-      escolaBSigla: `Venc. SF2`,
-      observacao: 'Grande Final',
-    });
   } else if (grupos.length >= 3) {
     // 3 ou 4 grupos → Semifinais (1ºA × 1ºB ou melhor 2º, etc.) + 3º Lugar + Final
     const slotSF1 = proximoSlot();
@@ -1220,6 +1334,7 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
     });
 
     if (incluirTerceiroLugar) {
+      const slotFin = locais.length >= 2 ? proximoSlot() : null;
       const slot3 = proximoSlot();
       partidas.push({
         numeroJogo: numJogo++,
@@ -1240,28 +1355,48 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
         escolaBSigla: 'Perd. SF2',
         observacao: 'Disputa de 3º Lugar',
       });
+      const slotFinalDef = slotFin || proximoSlot();
+      partidas.push({
+        numeroJogo: numJogo++,
+        modalidadeCodigo,
+        modalidadeNome,
+        categoria,
+        sexo,
+        fase: 'FINAL',
+        grupo: null,
+        dataEvento,
+        horario: slotFinalDef.horario,
+        local: slotFinalDef.local,
+        escolaAId: `TBD_VENCEDOR_J${sf1Num}`,
+        escolaANome: `Vencedor SF1 (J${sf1Num})`,
+        escolaASigla: 'Venc. SF1',
+        escolaBId: `TBD_VENCEDOR_J${sf2Num}`,
+        escolaBNome: `Vencedor SF2 (J${sf2Num})`,
+        escolaBSigla: 'Venc. SF2',
+        observacao: 'Grande Final',
+      });
+    } else {
+      const slotFin = proximoSlot();
+      partidas.push({
+        numeroJogo: numJogo++,
+        modalidadeCodigo,
+        modalidadeNome,
+        categoria,
+        sexo,
+        fase: 'FINAL',
+        grupo: null,
+        dataEvento,
+        horario: slotFin.horario,
+        local: slotFin.local,
+        escolaAId: `TBD_VENCEDOR_J${sf1Num}`,
+        escolaANome: `Vencedor SF1 (J${sf1Num})`,
+        escolaASigla: 'Venc. SF1',
+        escolaBId: `TBD_VENCEDOR_J${sf2Num}`,
+        escolaBNome: `Vencedor SF2 (J${sf2Num})`,
+        escolaBSigla: 'Venc. SF2',
+        observacao: 'Grande Final',
+      });
     }
-
-    const slotFin = proximoSlot();
-    partidas.push({
-      numeroJogo: numJogo++,
-      modalidadeCodigo,
-      modalidadeNome,
-      categoria,
-      sexo,
-      fase: 'FINAL',
-      grupo: null,
-      dataEvento,
-      horario: slotFin.horario,
-      local: slotFin.local,
-      escolaAId: `TBD_VENCEDOR_J${sf1Num}`,
-      escolaANome: `Vencedor SF1 (J${sf1Num})`,
-      escolaASigla: 'Venc. SF1',
-      escolaBId: `TBD_VENCEDOR_J${sf2Num}`,
-      escolaBNome: `Vencedor SF2 (J${sf2Num})`,
-      escolaBSigla: 'Venc. SF2',
-      observacao: 'Grande Final',
-    });
   }
 
   return { grupos, partidas };

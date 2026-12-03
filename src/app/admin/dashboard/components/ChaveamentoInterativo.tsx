@@ -25,6 +25,7 @@ import {
   Printer,
 } from 'lucide-react';
 import { gerarPdfChaveamentoVisual } from '@/lib/pdf/tabela-jogos';
+import { JegdsRulesService } from '@/services/jegds-rules';
 import { Escola } from '@/types/jegd';
 import {
   ArtilhariaEventoItem,
@@ -769,12 +770,7 @@ export function ChaveamentoInterativo({
     const horaFimRef = ultima.horario || '';
     const localRef = primeira.local || 'Quadra Oficial JEGDS';
     const sexoLabel = chaveamento.sexo === 'MASCULINO' ? 'Masculino' : 'Feminino';
-    const etapaLabel =
-      modNorm === 'queimada' || modNorm === 'tenis_mesa' || modNorm === 'xadrez'
-        ? '1ª Etapa'
-        : modNorm === 'atletismo' || modNorm === 'beach_soccer'
-        ? '2ª Etapa'
-        : '3ª Etapa';
+    const etapaLabel = `${JegdsRulesService.getEtapaPorModalidade(modNorm).etapa}ª Etapa`;
 
     try {
       setOcupadoId('PUBLICAR');
@@ -2255,14 +2251,6 @@ export function ChaveamentoInterativo({
                         </div>
                         <div className="flex-1 flex flex-col justify-around gap-4">
                           {col.jogos.map((p) => renderCardChaveamento(p, col.fase === 'FINAL'))}
-                          {col.fase === 'FINAL' && jogoTerceiroLugar && (
-                            <div className="pt-4 border-t border-dashed border-slate-300 space-y-2">
-                              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 px-1 block">
-                                Disputa de 3º Lugar
-                              </span>
-                              {renderCardChaveamento(jogoTerceiroLugar, false)}
-                            </div>
-                          )}
                         </div>
                       </div>
 
@@ -2308,6 +2296,17 @@ export function ChaveamentoInterativo({
                   );
                 })}
               </div>
+
+              {jogoTerceiroLugar && (
+                <div className="mt-5 pt-4 border-t border-dashed border-slate-300 flex justify-end min-w-max">
+                  <div className="w-76 shrink-0 space-y-2">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 px-1 block">
+                      Disputa de 3º Lugar
+                    </span>
+                    {renderCardChaveamento(jogoTerceiroLugar, false)}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
