@@ -313,7 +313,42 @@ for (let qtd = 2; qtd <= 16; qtd++) {
   assert(jogosSem3.length === qtd - 1, `N=${qtd}: eliminatória simples deve ter exatamente ${qtd - 1} partidas`);
 }
 
-// Caso específico: 10 equipes -> 2 Oitavas (6 BYEs), 4 Quartas, 2 Semis, 1 3º Lugar, 1 Final
+// Caso específico (Chave Única BYE Mínimo): 9 equipes -> 4 Oitavas (apenas 1 BYE!), 1 Quarta, 2 Semis, 1 3º Lugar, 1 Final
+const parts9 = Array.from({ length: 9 }, (_, i) => ({
+  id: `eq9-${i + 1}`,
+  escolaId: i < 2 ? 'ag' : `esc9-${i + 1}`,
+  nome: i === 0 ? 'ANTÔNIO GD (Equipe A)' : i === 1 ? 'ANTÔNIO GD (Equipe B)' : `Escola 9-${i + 1}`,
+  sigla: i === 0 ? 'ANTÔNIO GD (Equipe A)' : i === 1 ? 'ANTÔNIO GD (Equipe B)' : `ESC9-${i + 1}`,
+}));
+const res9Unico = gerarChaveamentoColetivoOuTenisMesa({
+  participantes: parts9,
+  modalidadeCodigo: 'futsal',
+  modalidadeNome: 'Futsal',
+  categoria: 'INFANTIL',
+  sexo: 'MASCULINO',
+  formato: 'MATA_MATA',
+  subModeloMataMata: 'PADRAO_BYE',
+  seed: 'JEGDS-20261203-9TEAMS',
+  dataEvento: '2026-12-03',
+  horaInicio: '08:30',
+  intervaloMinutos: 30,
+  quadras: ['Quadra 01', 'Quadra 02'],
+  numeroJogoInicial: 1,
+  incluirTerceiroLugar: true,
+});
+assert(res9Unico.partidas.filter((p) => p.fase === 'OITAVAS').length === 4, '9 equipes (BYE Mínimo): 4 confrontos nas Oitavas (8 jogam)');
+assert(res9Unico.partidas.filter((p) => p.fase === 'QUARTAS').length === 1, '9 equipes (BYE Mínimo): 1 confronto nas Quartas');
+assert(res9Unico.partidas.filter((p) => p.fase === 'SEMIFINAL').length === 2, '9 equipes (BYE Mínimo): 2 confrontos na Semifinal');
+assert(res9Unico.partidas.filter((p) => p.fase === 'TERCEIRO_LUGAR').length === 1, '9 equipes (BYE Mínimo): 1 Disputa de 3º Lugar');
+assert(res9Unico.partidas.filter((p) => p.fase === 'FINAL').length === 1, '9 equipes (BYE Mínimo): 1 Grande Final');
+
+const analise9Unico = analisarByesMataMata([
+  { fase: 'OITAVAS', jogos: res9Unico.partidas.filter((p) => p.fase === 'OITAVAS') as any },
+  { fase: 'QUARTAS', jogos: res9Unico.partidas.filter((p) => p.fase === 'QUARTAS') as any },
+]);
+assert(analise9Unico.totalByesPrimeiraFase === 1, '9 equipes (BYE Mínimo): exatamente 1 equipe identificada como BYE (mínimo possível!)');
+
+// Caso específico (Chave Única BYE Mínimo): 10 equipes -> 5 Oitavas (0 BYE!), 1 Quarta, 2 Semis, 1 3º Lugar, 1 Final
 const parts10 = Array.from({ length: 10 }, (_, i) => ({
   id: `eq10-${i + 1}`,
   escolaId: i < 2 ? 'ag' : `esc10-${i + 1}`,
@@ -336,20 +371,20 @@ const res10 = gerarChaveamentoColetivoOuTenisMesa({
   numeroJogoInicial: 1,
   incluirTerceiroLugar: true,
 });
-assert(res10.partidas.filter((p) => p.fase === 'OITAVAS').length === 2, '10 equipes: 2 confrontos nas Oitavas');
-assert(res10.partidas.filter((p) => p.fase === 'QUARTAS').length === 4, '10 equipes: 4 confrontos nas Quartas');
-assert(res10.partidas.filter((p) => p.fase === 'SEMIFINAL').length === 2, '10 equipes: 2 confrontos na Semifinal');
-assert(res10.partidas.filter((p) => p.fase === 'TERCEIRO_LUGAR').length === 1, '10 equipes: 1 Disputa de 3º Lugar');
-assert(res10.partidas.filter((p) => p.fase === 'FINAL').length === 1, '10 equipes: 1 Grande Final');
+assert(res10.partidas.filter((p) => p.fase === 'OITAVAS').length === 5, '10 equipes (Chave Única BYE Mínimo): 5 confrontos nas Oitavas (todos os 10 jogam!)');
+assert(res10.partidas.filter((p) => p.fase === 'QUARTAS').length === 1, '10 equipes (Chave Única BYE Mínimo): 1 confronto nas Quartas');
+assert(res10.partidas.filter((p) => p.fase === 'SEMIFINAL').length === 2, '10 equipes (Chave Única BYE Mínimo): 2 confrontos na Semifinal');
+assert(res10.partidas.filter((p) => p.fase === 'TERCEIRO_LUGAR').length === 1, '10 equipes (Chave Única BYE Mínimo): 1 Disputa de 3º Lugar');
+assert(res10.partidas.filter((p) => p.fase === 'FINAL').length === 1, '10 equipes (Chave Única BYE Mínimo): 1 Grande Final');
 
 const analise10 = analisarByesMataMata([
   { fase: 'OITAVAS', jogos: res10.partidas.filter((p) => p.fase === 'OITAVAS') as any },
   { fase: 'QUARTAS', jogos: res10.partidas.filter((p) => p.fase === 'QUARTAS') as any },
 ]);
-assert(analise10.totalByesPrimeiraFase === 6, '10 equipes: exatamente 6 equipes identificadas como BYE');
+assert(analise10.totalByesPrimeiraFase === 0, '10 equipes (Chave Única BYE Mínimo): 0 BYEs na abertura');
 
-// Simula avanço completo fase a fase: Oitavas -> Quartas -> Semifinal -> Final e 3º Lugar
-let estadoSim = res10.partidas.map((p, idx) => ({
+// Simula avanço completo fase a fase no cenário de 9 equipes (1 BYE): Oitavas -> Quartas -> Semifinal -> Final e 3º Lugar
+let estadoSim = res9Unico.partidas.map((p, idx) => ({
   ...p,
   id: `sim-${idx}`,
   chaveamentoId: 'ch-sim',
@@ -375,29 +410,52 @@ const finalSim = estadoSim.find((p) => p.fase === 'FINAL');
 const terceiroSim = estadoSim.find((p) => p.fase === 'TERCEIRO_LUGAR');
 assert(
   Boolean(finalSim && !finalSim.escolaAId.startsWith('TBD_') && !finalSim.escolaBId.startsWith('TBD_')),
-  'Progressão completa: Grande Final preenchida exclusivamente pelos vencedores das semifinais'
+  'Progressão completa (9 equipes): Grande Final preenchida exclusivamente pelos vencedores das semifinais'
 );
 assert(
   Boolean(terceiroSim && !terceiroSim.escolaAId.startsWith('TBD_') && !terceiroSim.escolaBId.startsWith('TBD_')),
-  'Progressão completa: 3º Lugar preenchido exclusivamente pelos perdedores das semifinais'
+  'Progressão completa (9 equipes): 3º Lugar preenchido exclusivamente pelos perdedores das semifinais'
 );
 
-// Garante que analise10 continua identificando exatamente os 6 BYEs mesmo após J1 e J2 vencerem e avançarem
+// Garante que analise9Unico continua identificando exatamente 1 BYE mesmo após Oitavas avançarem
 const analisePosAvanco = analisarByesMataMata([
   { fase: 'OITAVAS', jogos: estadoSim.filter((p) => p.fase === 'OITAVAS') },
   { fase: 'QUARTAS', jogos: estadoSim.filter((p) => p.fase === 'QUARTAS') },
 ]);
 assert(
-  analisePosAvanco.totalByesPrimeiraFase === 6,
-  'Após avanço das Oitavas, os 6 BYEs continuam exatamente preservados (sem confundir vencedores com BYE)'
+  analisePosAvanco.totalByesPrimeiraFase === 1,
+  'Após avanço das Oitavas (9 equipes), o único BYE continua preservado (sem confundir vencedores com BYE)'
 );
 
-// 8. TESTES DE CHAVEAMENTO EM LADOS OPOSTOS E QUARTAS COM REPESCAGEM (10 EQUIPES)
-console.log('\n8. Testes de Chaveamento Lados Opostos e 3 Quartas + Repescagem (10 equipes):');
+// 8. TESTES DE CHAVEAMENTO EM LADOS OPOSTOS E QUARTAS COM REPESCAGEM (9 e 10 EQUIPES)
+console.log('\n8. Testes de Chaveamento Lados Opostos (BYE Mínimo) e 3 Quartas + Repescagem:');
 const descOpostos = descreverEstruturaMataMata(10, 'LADOS_OPOSTOS');
+const descOpostos9 = descreverEstruturaMataMata(9, 'LADOS_OPOSTOS');
 const descRep = descreverEstruturaMataMata(10, 'QUARTAS_REPESCAGEM');
-assert(descOpostos.resumo.includes('4 Oitavas') && descOpostos.resumo.includes('2 esperando'), 'Descrição Lados Opostos correta para 10 equipes');
+assert(descOpostos.resumo.includes('4 Oitavas') && descOpostos.resumo.includes('2 BYE'), 'Descrição Lados Opostos correta para 10 equipes');
+assert(descOpostos9.resumo.includes('4 Oitavas') && descOpostos9.resumo.includes('1 BYE'), 'Descrição Lados Opostos correta para 9 equipes (4 jogos + 1 BYE!)');
 assert(descRep.resumo.includes('4 Oitavas') && descRep.resumo.includes('3 Quartas'), 'Descrição 3 Quartas + Repescagem correta para 10 equipes');
+
+const resOpostos9 = gerarChaveamentoColetivoOuTenisMesa({
+  participantes: parts9,
+  modalidadeCodigo: 'futsal',
+  modalidadeNome: 'Futsal',
+  categoria: 'INFANTIL',
+  sexo: 'MASCULINO',
+  formato: 'MATA_MATA',
+  subModeloMataMata: 'LADOS_OPOSTOS',
+  seed: 'JEGDS-20261203-OPOSTOS-9',
+  dataEvento: '2026-12-03',
+  horaInicio: '08:30',
+  intervaloMinutos: 30,
+  quadras: ['Quadra 01', 'Quadra 02'],
+  numeroJogoInicial: 1,
+  incluirTerceiroLugar: true,
+});
+assert(resOpostos9.partidas.filter((p) => p.fase === 'OITAVAS').length === 4, 'Lados Opostos (9 eq): 4 Oitavas (2 Esq + 2 Dir, 8 jogam e apenas 1 BYE!)');
+assert(resOpostos9.partidas.filter((p) => p.fase === 'QUARTAS').length === 1, 'Lados Opostos (9 eq): 1 Quarta para o único BYE jogar');
+assert(resOpostos9.partidas.filter((p) => p.fase === 'SEMIFINAL').length === 2, 'Lados Opostos (9 eq): 2 Semifinais');
+assert(resOpostos9.partidas.filter((p) => p.fase === 'FINAL').length === 1, 'Lados Opostos (9 eq): 1 Final');
 
 const resOpostos = gerarChaveamentoColetivoOuTenisMesa({
   participantes: parts10,

@@ -1480,7 +1480,7 @@ export function PainelChaveamentoOficial({
                       [
                         {
                           id: 'LADOS_OPOSTOS',
-                          badge: 'Sem repescagem',
+                          badge: 'BYE Mínimo · Pura',
                         },
                         {
                           id: 'QUARTAS_REPESCAGEM',
@@ -1488,7 +1488,7 @@ export function PainelChaveamentoOficial({
                         },
                         {
                           id: 'PADRAO_BYE',
-                          badge: 'BYE clássico',
+                          badge: 'Chave Única',
                         },
                       ] as const
                     ).map((opt) => {

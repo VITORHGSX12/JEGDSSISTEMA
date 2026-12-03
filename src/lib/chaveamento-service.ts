@@ -820,27 +820,51 @@ export function descreverEstruturaMataMata(
   if (subModelo === 'LADOS_OPOSTOS') {
     const esq = Math.ceil(n / 2);
     const dir = Math.floor(n / 2);
-    const calcLado = (m: number) => {
-      if (m <= 1) return { oit: 0, qua: 0, semi: 0, byesQ: 0 };
-      if (m === 2) return { oit: 0, qua: 0, semi: 1, byesQ: 0 };
-      if (m === 3) return { oit: 0, qua: 1, semi: 1, byesQ: 0 };
-      if (m === 4) return { oit: 0, qua: 2, semi: 1, byesQ: 0 };
-      if (m === 5) return { oit: 2, qua: 1, semi: 1, byesQ: 1 };
-      if (m === 6) return { oit: 2, qua: 2, semi: 1, byesQ: 2 };
-      if (m === 7) return { oit: 3, qua: 2, semi: 1, byesQ: 1 };
-      return { oit: m - 4, qua: 2, semi: 1, byesQ: Math.max(0, 8 - m) };
+    const faseIniGlobal = n > 16 ? 'PRELIMINAR' : n > 8 ? 'OITAVAS' : n > 4 ? 'QUARTAS' : 'SEMIFINAL';
+
+    const calcLadoMinBye = (m: number) => {
+      if (m <= 1) return { prel: 0, oit: 0, qua: 0, semi: 0, byes: 0 };
+      const jIni = Math.floor(m / 2);
+      const bIni = m % 2;
+      const r = Math.ceil(m / 2);
+      if (faseIniGlobal === 'SEMIFINAL') {
+        return { prel: 0, oit: 0, qua: 0, semi: jIni, byes: bIni };
+      }
+      if (faseIniGlobal === 'QUARTAS') {
+        return { prel: 0, oit: 0, qua: jIni, semi: Math.max(0, r - 1), byes: bIni };
+      }
+      if (faseIniGlobal === 'OITAVAS') {
+        const qua = Math.max(0, r - 2);
+        const r2 = Math.min(2, r);
+        return { prel: 0, oit: jIni, qua, semi: Math.max(0, r2 - 1), byes: bIni };
+      }
+      const oit = Math.max(0, r - 4);
+      const r2 = Math.min(4, r);
+      const qua = Math.max(0, r2 - 2);
+      const r3 = Math.min(2, r2);
+      return { prel: jIni, oit, qua, semi: Math.max(0, r3 - 1), byes: bIni };
     };
-    const l = calcLado(esq);
-    const r = calcLado(dir);
+
+    const l = calcLadoMinBye(esq);
+    const r = calcLadoMinBye(dir);
+    const prel = l.prel + r.prel;
     const oit = l.oit + r.oit;
     const qua = l.qua + r.qua;
-    const byesQ = l.byesQ + r.byesQ;
+    const semi = l.semi + r.semi;
+    const byes = l.byes + r.byes;
     const partes = [];
-    if (oit > 0) partes.push(`${oit} Oitavas (${oit * 2} jogam)`);
-    if (qua > 0) partes.push(`${qua} Quartas${byesQ > 0 ? ` (${byesQ} esperando)` : ''}`);
-    partes.push('2 Semis', 'Final');
+    if (prel > 0) partes.push(`${prel} Prelim. (${prel * 2} jogam${byes > 0 ? ` · ${byes} BYE` : ''})`);
+    if (oit > 0) {
+      partes.push(`${oit} Oitavas (${oit * 2} jogam${prel === 0 && byes > 0 ? ` · ${byes} BYE` : ''})`);
+    }
+    if (qua > 0) {
+      partes.push(
+        `${qua} ${qua === 1 ? 'Quarta' : 'Quartas'}${prel === 0 && oit === 0 && byes > 0 ? ` (${byes} BYE)` : ''}`
+      );
+    }
+    partes.push(`${semi} ${semi === 1 ? 'Semi' : 'Semis'}`, 'Final');
     return {
-      titulo: 'Lados Opostos (Esq × Dir · Pura)',
+      titulo: 'Lados Opostos (Esq × Dir · BYE Mínimo)',
       resumo: partes.join(' · '),
     };
   }
@@ -854,7 +878,6 @@ export function descreverEstruturaMataMata(
       };
     }
     if (n === 5 || n === 6) {
-      const qua = 3;
       const jogosQ = n === 6 ? 3 : 2;
       const byes = n === 6 ? 0 : 1;
       return {
@@ -863,17 +886,38 @@ export function descreverEstruturaMataMata(
       };
     }
   }
-  let pot = 2;
-  while (pot < n) pot *= 2;
-  const byes = pot - n;
-  const prel = Math.max(0, n - pot / 2);
-  const nomeIni = pot > 16 ? 'Preliminar' : pot === 16 ? 'Oitavas' : pot === 8 ? 'Quartas' : 'Semifinal';
+
+  // OPÇÃO 3: Chave Única Direta com BYE Mínimo (n%2 BYEs na abertura; nunca desperdiça confrontos)
+  const jIni = Math.floor(n / 2);
+  const byes = n % 2;
+  const r = Math.ceil(n / 2);
+  if (n <= 4) {
+    const semi = Math.min(2, jIni);
+    return {
+      titulo: 'Chave Única (BYE Mínimo)',
+      resumo: `${semi} Semis (${semi * 2} jogam${byes > 0 ? ` · ${byes} BYE` : ''}) · Final`,
+    };
+  }
+  if (n <= 8) {
+    const semi = Math.max(1, r - 2);
+    return {
+      titulo: 'Chave Única (BYE Mínimo)',
+      resumo: `${jIni} Quartas (${jIni * 2} jogam${byes > 0 ? ` · ${byes} BYE` : ''}) · ${semi} ${semi === 1 ? 'Semi' : 'Semis'} · Final`,
+    };
+  }
+  if (n <= 16) {
+    const qua = Math.max(0, r - 4);
+    return {
+      titulo: 'Chave Única (BYE Mínimo)',
+      resumo: `${jIni} Oitavas (${jIni * 2} jogam · ${byes} BYE) · ${qua} ${qua === 1 ? 'Quarta' : 'Quartas'} · 2 Semis · Final`,
+    };
+  }
+  const oit = Math.max(0, r - 8);
+  const r2 = Math.min(8, r);
+  const qua = Math.max(0, r2 - 4);
   return {
-    titulo: 'Eliminatória Padrão (BYE)',
-    resumo:
-      prel > 0
-        ? `${prel} ${nomeIni} (${prel * 2} jogam) · ${byes} BYEs → próxima fase · Final`
-        : `${Math.floor(n / 2)} ${nomeIni} · Final`,
+    titulo: 'Chave Única (BYE Mínimo)',
+    resumo: `${jIni} Prelim. (${jIni * 2} jogam · ${byes} BYE) · ${oit} Oitavas · ${qua} Quartas · 2 Semis · Final`,
   };
 }
 
@@ -1088,79 +1132,77 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
       }
     };
 
-    // OPÇÃO 1: CHAVE DE LADOS OPOSTOS (Esquerda × Direita convergindo para a Final no Centro)
-    if (subModeloMataMata === 'LADOS_OPOSTOS' && n >= 4) {
-      type NodeArvore =
-        | { kind: 'TEAM'; p: ParticipanteChaveamento }
-        | { kind: 'MATCH'; fase: string; grupo: string; a: NodeArvore; b: NodeArvore; numeroJogo?: number };
+    type NodeArvoreMinBye =
+      | { kind: 'TEAM'; p: ParticipanteChaveamento }
+      | { kind: 'MATCH'; fase: string; grupo: string | null; a: NodeArvoreMinBye; b: NodeArvoreMinBye; numeroJogo?: number };
 
-      const construirLado = (teams: ParticipanteChaveamento[], grupoLado: string): NodeArvore => {
-        const m = teams.length;
-        const T = (idx: number): NodeArvore => ({ kind: 'TEAM', p: teams[idx] });
-        if (m === 1) return T(0);
-        if (m === 2) return { kind: 'MATCH', fase: 'SEMIFINAL', grupo: grupoLado, a: T(0), b: T(1) };
-        if (m === 3) {
-          const q1: NodeArvore = { kind: 'MATCH', fase: 'QUARTAS', grupo: grupoLado, a: T(0), b: T(1) };
-          return { kind: 'MATCH', fase: 'SEMIFINAL', grupo: grupoLado, a: T(2), b: q1 };
-        }
-        if (m === 4) {
-          const q1: NodeArvore = { kind: 'MATCH', fase: 'QUARTAS', grupo: grupoLado, a: T(0), b: T(1) };
-          const q2: NodeArvore = { kind: 'MATCH', fase: 'QUARTAS', grupo: grupoLado, a: T(2), b: T(3) };
-          return { kind: 'MATCH', fase: 'SEMIFINAL', grupo: grupoLado, a: q1, b: q2 };
-        }
-        if (m === 5) {
-          // 5 times no lado: 4 jogam Oitavas (2 jogos) e apenas 1 espera nas Quartas!
-          const o1: NodeArvore = { kind: 'MATCH', fase: 'OITAVAS', grupo: grupoLado, a: T(0), b: T(1) };
-          const o2: NodeArvore = { kind: 'MATCH', fase: 'OITAVAS', grupo: grupoLado, a: T(2), b: T(3) };
-          const q1: NodeArvore = { kind: 'MATCH', fase: 'QUARTAS', grupo: grupoLado, a: T(4), b: o1 };
-          return { kind: 'MATCH', fase: 'SEMIFINAL', grupo: grupoLado, a: q1, b: o2 };
-        }
-        if (m === 6) {
-          const o1: NodeArvore = { kind: 'MATCH', fase: 'OITAVAS', grupo: grupoLado, a: T(0), b: T(1) };
-          const o2: NodeArvore = { kind: 'MATCH', fase: 'OITAVAS', grupo: grupoLado, a: T(2), b: T(3) };
-          const q1: NodeArvore = { kind: 'MATCH', fase: 'QUARTAS', grupo: grupoLado, a: T(4), b: o1 };
-          const q2: NodeArvore = { kind: 'MATCH', fase: 'QUARTAS', grupo: grupoLado, a: T(5), b: o2 };
-          return { kind: 'MATCH', fase: 'SEMIFINAL', grupo: grupoLado, a: q1, b: q2 };
-        }
-        if (m === 7) {
-          const o1: NodeArvore = { kind: 'MATCH', fase: 'OITAVAS', grupo: grupoLado, a: T(0), b: T(1) };
-          const o2: NodeArvore = { kind: 'MATCH', fase: 'OITAVAS', grupo: grupoLado, a: T(2), b: T(3) };
-          const o3: NodeArvore = { kind: 'MATCH', fase: 'OITAVAS', grupo: grupoLado, a: T(4), b: T(5) };
-          const q1: NodeArvore = { kind: 'MATCH', fase: 'QUARTAS', grupo: grupoLado, a: T(6), b: o1 };
-          const q2: NodeArvore = { kind: 'MATCH', fase: 'QUARTAS', grupo: grupoLado, a: o2, b: o3 };
-          return { kind: 'MATCH', fase: 'SEMIFINAL', grupo: grupoLado, a: q1, b: q2 };
-        }
-        // m >= 8: construção por potência de 2 até Semifinal
-        let pot = 2;
-        while (pot < m) pot *= 2;
-        const slotsInit: NodeArvore[] = [];
-        const prelim = m - pot / 2;
-        const faseIni = pot > 8 ? 'PRELIMINAR' : 'OITAVAS';
-        let idx = 0;
-        for (let s = 0; s < pot / 2; s++) {
-          if (s < prelim) {
-            slotsInit.push({ kind: 'MATCH', fase: faseIni, grupo: grupoLado, a: T(idx++), b: T(idx++) });
-          } else {
-            slotsInit.push(T(idx++));
-          }
-        }
-        const fasesSeq = pot > 8 ? ['OITAVAS', 'QUARTAS', 'SEMIFINAL'] : ['QUARTAS', 'SEMIFINAL'];
-        let cur = slotsInit;
-        for (const fSeq of fasesSeq) {
-          const prox: NodeArvore[] = [];
-          for (let i = 0; i < cur.length; i += 2) {
-            prox.push({ kind: 'MATCH', fase: fSeq, grupo: grupoLado, a: cur[i], b: cur[i + 1] });
-          }
-          cur = prox;
-        }
-        return cur[0];
-      };
+    const faseAberturaMinBye =
+      n > 16 ? 'PRELIMINAR' : n > 8 ? 'OITAVAS' : n > 4 ? 'QUARTAS' : 'SEMIFINAL';
 
-      const { esq, dir } = separarEmMetades(embBruto, Math.ceil(n / 2));
-      const rootEsq = construirLado(esq, 'Lado Esquerdo');
-      const rootDir = construirLado(dir, 'Lado Direito');
+    const construirArvoreMinBye = (
+      teams: ParticipanteChaveamento[],
+      grupoLabel: string | null,
+      alvoFinal: 'LADO' | 'GERAL'
+    ): NodeArvoreMinBye[] => {
+      const m = teams.length;
+      if (m === 0) return [];
+      if (m === 1) return [{ kind: 'TEAM', p: teams[0] }];
 
-      const coletarMatches = (node: NodeArvore, acc: NodeArvore[] = []): NodeArvore[] => {
+      const qtdJogosAbertura = Math.floor(m / 2);
+      const pool: NodeArvoreMinBye[] = [];
+      // Se ímpar, apenas 1 equipe recebe BYE na abertura (mínimo possível) e vai para o topo da próxima etapa
+      if (m % 2 === 1) {
+        pool.push({ kind: 'TEAM', p: teams[m - 1] });
+      }
+      for (let i = 0; i < qtdJogosAbertura * 2; i += 2) {
+        pool.push({
+          kind: 'MATCH',
+          fase: faseAberturaMinBye,
+          grupo: grupoLabel,
+          a: { kind: 'TEAM', p: teams[i] },
+          b: { kind: 'TEAM', p: teams[i + 1] },
+        });
+      }
+
+      const mult = alvoFinal === 'GERAL' ? 2 : 1;
+      const etapasSeq: Array<{ fase: string; cap: number }> =
+        faseAberturaMinBye === 'PRELIMINAR'
+          ? [
+              { fase: 'OITAVAS', cap: 4 * mult },
+              { fase: 'QUARTAS', cap: 2 * mult },
+              { fase: 'SEMIFINAL', cap: 1 * mult },
+            ]
+          : faseAberturaMinBye === 'OITAVAS'
+          ? [
+              { fase: 'QUARTAS', cap: 2 * mult },
+              { fase: 'SEMIFINAL', cap: 1 * mult },
+            ]
+          : faseAberturaMinBye === 'QUARTAS'
+          ? [{ fase: 'SEMIFINAL', cap: 1 * mult }]
+          : [];
+
+      let cur = pool;
+      for (const etapa of etapasSeq) {
+        if (cur.length <= etapa.cap) continue;
+        // Garante que o BYE (posição 0) jogue obrigatoriamente nesta etapa — zero duplo-BYE
+        const jogosEtapa = Math.min(cur.length - etapa.cap, Math.floor(cur.length / 2));
+        const prox: NodeArvoreMinBye[] = [];
+        for (let i = 0; i < jogosEtapa * 2; i += 2) {
+          prox.push({
+            kind: 'MATCH',
+            fase: etapa.fase,
+            grupo: grupoLabel,
+            a: cur[i],
+            b: cur[i + 1],
+          });
+        }
+        cur = [...prox, ...cur.slice(jogosEtapa * 2)];
+      }
+      return cur;
+    };
+
+    const emitirArvoreEmFases = (roots: NodeArvoreMinBye[]) => {
+      const coletarMatches = (node: NodeArvoreMinBye, acc: NodeArvoreMinBye[] = []): NodeArvoreMinBye[] => {
         if (node.kind === 'MATCH') {
           coletarMatches(node.a, acc);
           coletarMatches(node.b, acc);
@@ -1169,9 +1211,9 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
         return acc;
       };
 
-      const todosNodes = [...coletarMatches(rootEsq), ...coletarMatches(rootDir)];
-      const ORDEM_FASES_LADO = ['PRELIMINAR', 'OITAVAS', 'QUARTAS', 'SEMIFINAL'];
-      const resolveRef = (node: NodeArvore) => {
+      const todosNodes = roots.flatMap((r) => coletarMatches(r));
+      const ORDEM_FASES_TREE = ['PRELIMINAR', 'OITAVAS', 'QUARTAS', 'SEMIFINAL'];
+      const resolveRef = (node: NodeArvoreMinBye) => {
         if (node.kind === 'TEAM') {
           return { id: node.p.id, nome: node.p.nome, sigla: node.p.sigla };
         }
@@ -1184,9 +1226,9 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
 
       const jogosSemifinalNums: number[] = [];
       let jaEmitiuFase = false;
-      for (const faseNome of ORDEM_FASES_LADO) {
+      for (const faseNome of ORDEM_FASES_TREE) {
         const daFase = todosNodes.filter(
-          (nd): nd is Extract<NodeArvore, { kind: 'MATCH' }> => nd.kind === 'MATCH' && nd.fase === faseNome
+          (nd): nd is Extract<NodeArvoreMinBye, { kind: 'MATCH' }> => nd.kind === 'MATCH' && nd.fase === faseNome
         );
         if (daFase.length === 0) continue;
         if (jaEmitiuFase) alinharProximoHorario();
@@ -1216,11 +1258,21 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
             escolaBId: refB.id,
             escolaBNome: refB.nome,
             escolaBSigla: refB.sigla,
-            observacao: `${nd.grupo} · ${faseNome}`,
+            observacao: nd.grupo ? `${nd.grupo} · ${faseNome}` : `${faseNome} — Jogo ${jNum}`,
           });
         }
       }
 
+      return { resolveRef, jogosSemifinalNums };
+    };
+
+    // OPÇÃO 1: CHAVE DE LADOS OPOSTOS (Esquerda × Direita · BYE Mínimo convergindo para a Final no Centro)
+    if (subModeloMataMata === 'LADOS_OPOSTOS' && n >= 4) {
+      const { esq, dir } = separarEmMetades(embBruto, Math.ceil(n / 2));
+      const rootEsq = construirArvoreMinBye(esq, 'Lado Esquerdo', 'LADO')[0];
+      const rootDir = construirArvoreMinBye(dir, 'Lado Direito', 'LADO')[0];
+
+      const { resolveRef, jogosSemifinalNums } = emitirArvoreEmFases([rootEsq, rootDir]);
       alinharProximoHorario();
       const finEsq = resolveRef(rootEsq);
       const finDir = resolveRef(rootDir);
@@ -1384,177 +1436,30 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
       };
     }
 
-    // OPÇÃO 3 (PADRÃO POTÊNCIA DE 2): Eliminatória Simples Matemática com BYEs Automáticos
-    let potencia = 2;
-    while (potencia < n) potencia *= 2;
+    // OPÇÃO 3: Chave Única Direta com BYE Mínimo (n%2 BYEs na abertura; coloca o máximo possível em jogo)
+    const { esq: poolEsq, dir: poolDir } = separarEmMetades(embBruto, Math.ceil(n / 2));
+    const emb = [...poolEsq, ...poolDir];
+    const totalByesMin = n % 2;
+    const numJogosPrimeiraFaseMin = Math.floor(n / 2);
 
-    const totalByes = potencia - n;
-    const numSlotsPrimeiraRodada = potencia / 2;
-    const numJogosPrimeiraFase = Math.max(0, n - numSlotsPrimeiraRodada);
+    const finalistas = construirArvoreMinBye(emb, null, 'GERAL');
+    const { resolveRef: resolveRefGeral, jogosSemifinalNums: jogosSemisGeral } = emitirArvoreEmFases(finalistas);
 
-    const faseInicial =
-      potencia > 16
-        ? 'PRELIMINAR'
-        : potencia === 16
-        ? 'OITAVAS'
-        : potencia === 8
-        ? 'QUARTAS'
-        : potencia === 4
-        ? 'SEMIFINAL'
-        : 'FINAL';
-
-    const ordemPrelimTopDown: number[] = [];
-    const qtdConfrontos2Fase = Math.max(1, Math.floor(numSlotsPrimeiraRodada / 2));
-    for (let q = 0; q < qtdConfrontos2Fase; q++) {
-      const slotInferior = 2 * q + 1;
-      if (slotInferior < numSlotsPrimeiraRodada) ordemPrelimTopDown.push(slotInferior);
-    }
-    for (let q = 0; q < qtdConfrontos2Fase; q++) {
-      const slotSuperior = 2 * q;
-      if (slotSuperior < numSlotsPrimeiraRodada) ordemPrelimTopDown.push(slotSuperior);
-    }
-    const slotsPrelimSet = new Set(ordemPrelimTopDown.slice(0, numJogosPrimeiraFase));
-
-    const metadeSlots = Math.ceil(numSlotsPrimeiraRodada / 2);
-    let capTop = 0;
-    for (let s = 0; s < metadeSlots; s++) {
-      capTop += slotsPrelimSet.has(s) ? 2 : 1;
-    }
-    const { esq: poolTop, dir: poolBot } = separarEmMetades(embBruto, capTop);
-
-    const vencedoresSlots: { id?: string; label: string; participante?: ParticipanteChaveamento }[] = new Array(
-      numSlotsPrimeiraRodada
-    );
-    const emb: ParticipanteChaveamento[] = [];
-    const jogosSemifinalInicial: number[] = [];
-
-    let idxTop = 0;
-    let idxBot = 0;
-    const pegarProximoDaMetade = (s: number): ParticipanteChaveamento | undefined => {
-      if (s < metadeSlots) {
-        return idxTop < poolTop.length ? poolTop[idxTop++] : poolBot[idxBot++];
-      }
-      return idxBot < poolBot.length ? poolBot[idxBot++] : poolTop[idxTop++];
-    };
-
-    for (let slotIdx = 0; slotIdx < numSlotsPrimeiraRodada; slotIdx++) {
-      if (slotsPrelimSet.has(slotIdx)) {
-        const a = pegarProximoDaMetade(slotIdx);
-        const b = pegarProximoDaMetade(slotIdx);
-        if (!a || !b) continue;
-        emb.push(a, b);
-        const { horario, local } = proximoSlot();
-        const jNum = numJogo++;
-        if (faseInicial === 'SEMIFINAL') jogosSemifinalInicial.push(jNum);
-        partidas.push({
-          numeroJogo: jNum,
-          modalidadeCodigo,
-          modalidadeNome,
-          categoria,
-          sexo,
-          fase: faseInicial,
-          grupo: null,
-          dataEvento,
-          horario,
-          local,
-          escolaAId: a.id,
-          escolaANome: a.nome,
-          escolaASigla: a.sigla,
-          escolaBId: b.id,
-          escolaBNome: b.nome,
-          escolaBSigla: b.sigla,
-          observacao: `Eliminatória Direta — Jogo ${jNum}`,
-        });
-        vencedoresSlots[slotIdx] = { id: `TBD_VENCEDOR_J${jNum}`, label: `Vencedor J${jNum}` };
-      } else {
-        const p = pegarProximoDaMetade(slotIdx);
-        if (!p) continue;
-        emb.push(p);
-        vencedoresSlots[slotIdx] = { label: `${p.sigla} (BYE)`, participante: p };
-      }
-    }
-
-    if (faseInicial === 'SEMIFINAL') {
+    if (finalistas.length >= 2) {
       alinharProximoHorario();
-      emitirFinais(vencedoresSlots[0], vencedoresSlots[1], jogosSemifinalInicial);
-      return {
-        grupos: [
-          {
-            nome: `Chave Eliminatória (${n} participantes · ${numJogosPrimeiraFase} jogo(s) preliminares + ${totalByes} BYE)`,
-            participantes: emb,
-          },
-        ],
-        partidas,
-        layoutMataMata: 'PADRAO_BYE',
-      };
-    }
-
-    const ordemFases: Record<string, string | null> = {
-      PRELIMINAR: 'OITAVAS',
-      OITAVAS: 'QUARTAS',
-      QUARTAS: 'SEMIFINAL',
-      SEMIFINAL: 'FINAL',
-      FINAL: null,
-    };
-
-    let faseAtual = ordemFases[faseInicial];
-    let slotsAtuais = vencedoresSlots.filter(Boolean);
-
-    while (faseAtual && slotsAtuais.length >= 2) {
-      alinharProximoHorario();
-      if (faseAtual === 'FINAL') {
-        emitirFinais(slotsAtuais[0], slotsAtuais[1], []);
-        break;
-      }
-
-      const proximosSlots: { id?: string; label: string; participante?: ParticipanteChaveamento }[] = [];
-      const jogosSemifinal: number[] = [];
-
-      for (let i = 0; i < slotsAtuais.length; i += 2) {
-        const sA = slotsAtuais[i];
-        const sB = slotsAtuais[i + 1];
-        if (!sA || !sB) continue;
-        const { horario, local } = proximoSlot();
-        const jNum = numJogo++;
-
-        if (faseAtual === 'SEMIFINAL') jogosSemifinal.push(jNum);
-
-        partidas.push({
-          numeroJogo: jNum,
-          modalidadeCodigo,
-          modalidadeNome,
-          categoria,
-          sexo,
-          fase: faseAtual,
-          grupo: null,
-          dataEvento,
-          horario,
-          local,
-          escolaAId: sA.participante ? sA.participante.id : sA.id || `TBD_${sA.label}`,
-          escolaANome: sA.participante ? sA.participante.nome : sA.label,
-          escolaASigla: sA.participante ? sA.participante.sigla : sA.label,
-          escolaBId: sB.participante ? sB.participante.id : sB.id || `TBD_${sB.label}`,
-          escolaBNome: sB.participante ? sB.participante.nome : sB.label,
-          escolaBSigla: sB.participante ? sB.participante.sigla : sB.label,
-          observacao: `${faseAtual} — ${sA.label} × ${sB.label}`,
-        });
-        proximosSlots.push({ id: `TBD_VENCEDOR_J${jNum}`, label: `Vencedor J${jNum}` });
-      }
-
-      if (faseAtual === 'SEMIFINAL') {
-        alinharProximoHorario();
-        emitirFinais(proximosSlots[0], proximosSlots[1], jogosSemifinal);
-        break;
-      }
-
-      slotsAtuais = proximosSlots;
-      faseAtual = ordemFases[faseAtual];
+      const finA = resolveRefGeral(finalistas[0]);
+      const finB = resolveRefGeral(finalistas[1]);
+      emitirFinais(
+        { id: finA.id, label: finA.sigla },
+        { id: finB.id, label: finB.sigla },
+        jogosSemisGeral
+      );
     }
 
     return {
       grupos: [
         {
-          nome: `Chave Eliminatória (${n} participantes · ${numJogosPrimeiraFase} jogo(s) preliminares + ${totalByes} BYE)`,
+          nome: `Chave Eliminatória (${n} participantes · ${numJogosPrimeiraFaseMin} jogo(s) na abertura + ${totalByesMin} BYE)`,
           participantes: emb,
         },
       ],
