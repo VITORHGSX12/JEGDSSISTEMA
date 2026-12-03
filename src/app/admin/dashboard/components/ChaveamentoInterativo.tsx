@@ -2357,37 +2357,45 @@ export function ChaveamentoInterativo({
 
               <div className="flex items-stretch min-w-max">
                 {(() => {
+                  const contarOrigensReais = (
+                    origCol: (typeof ladosOpostos.fasesEsq)[number],
+                    alvo: PartidaEventoItem,
+                    analiseOrig: typeof ladosOpostos.analiseEsq | null
+                  ) => {
+                    const refs = [alvo.escolaAId, alvo.escolaBId].filter(
+                      (id) => typeof id === 'string' && /^TBD_VENCEDOR_J\d+$/i.test(id)
+                    );
+                    const matchAtual = refs.filter((ref) => {
+                      const num = parseInt(ref.replace(/\D/g, ''), 10);
+                      return origCol.jogos.some((j) => j.numeroJogo === num);
+                    });
+                    if (analiseOrig && analiseOrig.totalByesPrimeiraFase > 0) {
+                      const byesNoAlvo = [!isTbd(alvo.escolaAId) && analiseOrig.byeIdsSegundaFase.has(alvo.escolaAId), !isTbd(alvo.escolaBId) && analiseOrig.byeIdsSegundaFase.has(alvo.escolaBId)].filter(Boolean).length;
+                      return matchAtual.length + byesNoAlvo;
+                    }
+                    if (matchAtual.length > 0) return matchAtual.length;
+                    return 0;
+                  };
+
                   const renderConectorLado = (
                     origCol: (typeof ladosOpostos.fasesEsq)[number],
                     targetJogos: PartidaEventoItem[],
                     analiseOrig: typeof ladosOpostos.analiseEsq | null,
-                    gruposPorAlvo: PartidaEventoItem[][] | null,
+                    gruposPorAlvo: { buckets: PartidaEventoItem[][]; diretosProxima: PartidaEventoItem[] } | null,
                     direcao: 'ESQ' | 'DIR',
                     keyPrefix: string
                   ) => (
                     <div key={keyPrefix} className="w-9 shrink-0 flex flex-col justify-around py-10">
                       {targetJogos.map((alvo, cIdx) => {
-                        let qtdOrigens = 0;
-                        if (analiseOrig && analiseOrig.totalByesPrimeiraFase > 0) {
-                          qtdOrigens = analiseOrig.entradasPrimeiraFasePorAlvo[cIdx]?.length || 0;
-                        } else if (gruposPorAlvo) {
-                          qtdOrigens = gruposPorAlvo[cIdx]?.length || 0;
-                        } else {
-                          const refs = [alvo.escolaAId, alvo.escolaBId].filter(
-                            (id) => typeof id === 'string' && /^TBD_VENCEDOR_J\d+$/i.test(id)
-                          );
-                          const matchAtual = refs.filter((ref) => {
-                            const num = parseInt(ref.replace(/\D/g, ''), 10);
-                            return origCol.jogos.some((j) => j.numeroJogo === num);
-                          });
-                          qtdOrigens =
-                            matchAtual.length > 0
-                              ? matchAtual.length
-                              : origCol.jogos.length === Math.max(1, targetJogos.length) * 2
-                              ? 2
-                              : cIdx * 2 + 1 < origCol.jogos.length
-                              ? 2
-                              : 1;
+                        let qtdOrigens = contarOrigensReais(origCol, alvo, analiseOrig);
+                        if (qtdOrigens === 0 && gruposPorAlvo) {
+                          qtdOrigens = gruposPorAlvo.buckets[cIdx]?.length || 0;
+                        }
+                        if (qtdOrigens === 0 && origCol.jogos.length > 0 && !analiseOrig?.totalByesPrimeiraFase) {
+                          const destCheck = origCol.jogos.filter((j) => !destinoPorJogoId[j.id]?.pulaColuna);
+                          if (destCheck.length === targetJogos.length * 2) qtdOrigens = 2;
+                          else if (cIdx * 2 + 1 < destCheck.length) qtdOrigens = 2;
+                          else if (cIdx * 2 < destCheck.length) qtdOrigens = 1;
                         }
                         const ehPar = qtdOrigens >= 2;
                         return (
@@ -2428,11 +2436,21 @@ export function ChaveamentoInterativo({
                         : null;
                     const temByesNaPrimeira = colIdx === 0 && analiseSide.totalByesPrimeiraFase > 0;
                     const mostrarBadgeByeNaCol = colIdx === 1 && analiseSide.totalByesPrimeiraFase > 0;
-                    const gruposPorAlvo: PartidaEventoItem[][] | null =
+                    const diretosDaCol0 = temByesNaPrimeira
+                      ? col.jogos.filter((j) => destinoPorJogoId[j.id]?.pulaColuna)
+                      : [];
+                    const diretosIdsCol0 = new Set(diretosDaCol0.map((j) => j.id));
+
+                    const mapaPorAlvo =
                       !temByesNaPrimeira && proxCol && col.jogos.length < proxCol.jogos.length * 2
                         ? (() => {
                             const buckets: PartidaEventoItem[][] = proxCol.jogos.map(() => []);
+                            const diretosProxima: PartidaEventoItem[] = [];
                             col.jogos.forEach((orig, idx) => {
+                              if (destinoPorJogoId[orig.id]?.pulaColuna) {
+                                diretosProxima.push(orig);
+                                return;
+                              }
                               const refTag = orig.numeroJogo ? `TBD_VENCEDOR_J${orig.numeroJogo}` : null;
                               let tIdx = refTag
                                 ? proxCol.jogos.findIndex((t) => t.escolaAId === refTag || t.escolaBId === refTag)
@@ -2440,7 +2458,7 @@ export function ChaveamentoInterativo({
                               if (tIdx === -1) tIdx = Math.min(idx, proxCol.jogos.length - 1);
                               buckets[tIdx].push(orig);
                             });
-                            return buckets;
+                            return { buckets, diretosProxima };
                           })()
                         : null;
 
@@ -2457,23 +2475,45 @@ export function ChaveamentoInterativo({
                           </span>
                         </div>
                         <div className="flex-1 flex flex-col justify-around gap-4">
-                          {temByesNaPrimeira
-                            ? analiseSide.entradasPrimeiraFasePorAlvo.map((entradas, bIdx) => (
-                                <div key={`bye-slot-${direcao}-${bIdx}`} className="flex-1 flex flex-col justify-center gap-2">
-                                  {entradas.map((ent, eIdx) =>
-                                    ent.tipo === 'JOGO'
-                                      ? renderCardChaveamento(ent.partida, false, false)
-                                      : renderCardByeChaveamento(ent, `bye-${direcao}-${bIdx}-${eIdx}-${ent.escolaId}`)
-                                  )}
+                          {temByesNaPrimeira ? (
+                            <>
+                              {analiseSide.entradasPrimeiraFasePorAlvo.map((entradas, bIdx) => {
+                                const entradasFiltradas = entradas.filter(
+                                  (ent) => ent.tipo === 'BYE' || !diretosIdsCol0.has(ent.partida.id)
+                                );
+                                if (entradasFiltradas.length === 0) return null;
+                                return (
+                                  <div key={`bye-slot-${direcao}-${bIdx}`} className="flex-1 flex flex-col justify-center gap-2">
+                                    {entradasFiltradas.map((ent, eIdx) =>
+                                      ent.tipo === 'JOGO'
+                                        ? renderCardChaveamento(ent.partida, false, false)
+                                        : renderCardByeChaveamento(ent, `bye-${direcao}-${bIdx}-${eIdx}-${ent.escolaId}`)
+                                    )}
+                                  </div>
+                                );
+                              })}
+                              {diretosDaCol0.length > 0 && (
+                                <div className="flex flex-col gap-2 pt-2 border-t border-dashed border-slate-300">
+                                  {diretosDaCol0.map((p) => renderCardChaveamento(p, false, false))}
                                 </div>
-                              ))
-                            : gruposPorAlvo
-                            ? gruposPorAlvo.map((bucket, bIdx) => (
+                              )}
+                            </>
+                          ) : mapaPorAlvo ? (
+                            <>
+                              {mapaPorAlvo.buckets.map((bucket, bIdx) => (
                                 <div key={`slot-${direcao}-${bIdx}`} className="flex-1 flex flex-col justify-center gap-3">
                                   {bucket.map((p) => renderCardChaveamento(p, false, mostrarBadgeByeNaCol))}
                                 </div>
-                              ))
-                            : col.jogos.map((p) => renderCardChaveamento(p, false, mostrarBadgeByeNaCol))}
+                              ))}
+                              {mapaPorAlvo.diretosProxima.length > 0 && (
+                                <div className="flex flex-col gap-3 pt-2 border-t border-dashed border-slate-300">
+                                  {mapaPorAlvo.diretosProxima.map((p) => renderCardChaveamento(p, false, mostrarBadgeByeNaCol))}
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            col.jogos.map((p) => renderCardChaveamento(p, false, mostrarBadgeByeNaCol))
+                          )}
                         </div>
                       </div>
                     );
@@ -2483,7 +2523,7 @@ export function ChaveamentoInterativo({
                           col,
                           proxCol.jogos,
                           temByesNaPrimeira ? analiseSide : null,
-                          gruposPorAlvo,
+                          mapaPorAlvo,
                           direcao,
                           `${direcao}-conn-${col.fase}`
                         )
@@ -2544,6 +2584,10 @@ export function ChaveamentoInterativo({
                   const proxCol = temProxima ? fasesMataMata[colIdx + 1] : null;
                   const temByesNaPrimeira = colIdx === 0 && analiseByes.totalByesPrimeiraFase > 0;
                   const mostrarBadgeByeNaCol = colIdx === 1 && analiseByes.totalByesPrimeiraFase > 0;
+                  const diretosDaCol0Std = temByesNaPrimeira
+                    ? col.jogos.filter((j) => destinoPorJogoId[j.id]?.pulaColuna)
+                    : [];
+                  const diretosIdsCol0Std = new Set(diretosDaCol0Std.map((j) => j.id));
                   const alinharPorAlvo = Boolean(proxCol && col.jogos.length < proxCol.jogos.length * 2);
 
                   const mapaPorAlvo =
@@ -2585,15 +2629,30 @@ export function ChaveamentoInterativo({
                         </div>
                         <div className="flex-1 flex flex-col justify-around gap-4">
                           {temByesNaPrimeira
-                            ? analiseByes.entradasPrimeiraFasePorAlvo.map((entradas, bIdx) => (
-                                <div key={`bye-slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-2">
-                                  {entradas.map((ent, eIdx) =>
-                                    ent.tipo === 'JOGO'
-                                      ? renderCardChaveamento(ent.partida, false, false)
-                                      : renderCardByeChaveamento(ent, `bye-${bIdx}-${eIdx}-${ent.escolaId}`)
+                            ? (
+                                <>
+                                  {analiseByes.entradasPrimeiraFasePorAlvo.map((entradas, bIdx) => {
+                                    const entradasFiltradas = entradas.filter(
+                                      (ent) => ent.tipo === 'BYE' || !diretosIdsCol0Std.has(ent.partida.id)
+                                    );
+                                    if (entradasFiltradas.length === 0) return null;
+                                    return (
+                                      <div key={`bye-slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-2">
+                                        {entradasFiltradas.map((ent, eIdx) =>
+                                          ent.tipo === 'JOGO'
+                                            ? renderCardChaveamento(ent.partida, false, false)
+                                            : renderCardByeChaveamento(ent, `bye-${bIdx}-${eIdx}-${ent.escolaId}`)
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                  {diretosDaCol0Std.length > 0 && (
+                                    <div className="flex flex-col gap-2 pt-2 border-t border-dashed border-slate-300">
+                                      {diretosDaCol0Std.map((p) => renderCardChaveamento(p, false, false))}
+                                    </div>
                                   )}
-                                </div>
-                              ))
+                                </>
+                              )
                             : mapaPorAlvo
                             ? (
                                 <>

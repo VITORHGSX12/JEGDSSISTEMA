@@ -653,6 +653,10 @@ export function PainelTabelasChaveamentoPublico({
                                       ? fasesSide[colIdx + 1]
                                       : { fase: 'FINAL', label: 'Final', jogos: [jogoFinalComp] };
                                   const temByesNaPrimeira = colIdx === 0 && analiseSide.totalByesPrimeiraFase > 0;
+                                  const diretosDaCol0 = temByesNaPrimeira
+                                    ? col.jogos.filter((j) => destinoCompPorJogoId[j.id]?.pulaColuna)
+                                    : [];
+                                  const diretosIdsCol0 = new Set(diretosDaCol0.map((j) => j.id));
                                   const byeIdsCol =
                                     colIdx === 1 && analiseSide.totalByesPrimeiraFase > 0
                                       ? analiseSide.byeIdsSegundaFase
@@ -690,25 +694,42 @@ export function PainelTabelasChaveamentoPublico({
 
                                       <div className="flex-1 flex flex-col justify-around gap-5">
                                         {temByesNaPrimeira
-                                          ? analiseSide.entradasPrimeiraFasePorAlvo.map((entradas, bIdx) => (
-                                              <div key={`bye-slot-${direcao}-${bIdx}`} className="flex-1 flex flex-col justify-center gap-2">
-                                                {entradas.map((ent, eIdx) =>
-                                                  ent.tipo === 'JOGO' ? (
-                                                    <div key={ent.partida.id} className="relative">
-                                                      {renderCardBracketFifa(ent.partida, false, undefined, destinoCompPorJogoId[ent.partida.id])}
-                                                      {!destinoCompPorJogoId[ent.partida.id]?.pulaColuna && (
-                                                        <span aria-hidden="true" className={connClass} />
+                                          ? (
+                                              <>
+                                                {analiseSide.entradasPrimeiraFasePorAlvo.map((entradas, bIdx) => {
+                                                  const filtradas = entradas.filter(
+                                                    (ent) => ent.tipo === 'BYE' || !diretosIdsCol0.has(ent.partida.id)
+                                                  );
+                                                  if (filtradas.length === 0) return null;
+                                                  return (
+                                                    <div key={`bye-slot-${direcao}-${bIdx}`} className="flex-1 flex flex-col justify-center gap-2">
+                                                      {filtradas.map((ent, eIdx) =>
+                                                        ent.tipo === 'JOGO' ? (
+                                                          <div key={ent.partida.id} className="relative">
+                                                            {renderCardBracketFifa(ent.partida, false, undefined, destinoCompPorJogoId[ent.partida.id])}
+                                                            <span aria-hidden="true" className={connClass} />
+                                                          </div>
+                                                        ) : (
+                                                          <div key={`bye-${direcao}-${bIdx}-${eIdx}-${ent.escolaId}`} className="relative">
+                                                            {renderCardByePublico(ent, `card-bye-${direcao}-${bIdx}-${eIdx}-${ent.escolaId}`)}
+                                                            <span aria-hidden="true" className={connClass} />
+                                                          </div>
+                                                        )
                                                       )}
                                                     </div>
-                                                  ) : (
-                                                    <div key={`bye-${direcao}-${bIdx}-${eIdx}-${ent.escolaId}`} className="relative">
-                                                      {renderCardByePublico(ent, `card-bye-${direcao}-${bIdx}-${eIdx}-${ent.escolaId}`)}
-                                                      <span aria-hidden="true" className={connClass} />
-                                                    </div>
-                                                  )
+                                                  );
+                                                })}
+                                                {diretosDaCol0.length > 0 && (
+                                                  <div className="flex flex-col gap-2 pt-2 border-t border-dashed border-[#C5D3CA]">
+                                                    {diretosDaCol0.map((j) => (
+                                                      <div key={j.id} className="relative">
+                                                        {renderCardBracketFifa(j, false, undefined, destinoCompPorJogoId[j.id])}
+                                                      </div>
+                                                    ))}
+                                                  </div>
                                                 )}
-                                              </div>
-                                            ))
+                                              </>
+                                            )
                                           : gruposPorAlvo
                                           ? gruposPorAlvo.map((bucket, bIdx) => (
                                               <div key={`slot-${direcao}-${bIdx}`} className="flex-1 flex flex-col justify-center gap-3">
@@ -780,6 +801,10 @@ export function PainelTabelasChaveamentoPublico({
                             const isFinalCol = col.fase === 'FINAL';
                             const proxCol = colIdx < fasesCols.length - 1 ? fasesCols[colIdx + 1] : null;
                             const temByesNaPrimeira = colIdx === 0 && analiseByesComp.totalByesPrimeiraFase > 0;
+                            const diretosDaCol0Std = temByesNaPrimeira
+                              ? col.jogos.filter((j) => destinoCompPorJogoId[j.id]?.pulaColuna)
+                              : [];
+                            const diretosIdsCol0Std = new Set(diretosDaCol0Std.map((j) => j.id));
                             const byeIdsCol =
                               colIdx === 1 && analiseByesComp.totalByesPrimeiraFase > 0
                                 ? analiseByesComp.byeIdsSegundaFase
@@ -822,31 +847,48 @@ export function PainelTabelasChaveamentoPublico({
                                 {/* Cards centralizados com conectores */}
                                 <div className="flex-1 flex flex-col justify-around gap-5">
                                   {temByesNaPrimeira
-                                    ? analiseByesComp.entradasPrimeiraFasePorAlvo.map((entradas, bIdx) => (
-                                        <div key={`bye-slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-2">
-                                          {entradas.map((ent, eIdx) =>
-                                            ent.tipo === 'JOGO' ? (
-                                              <div key={ent.partida.id} className="relative">
-                                                {renderCardBracketFifa(ent.partida, false, undefined, destinoCompPorJogoId[ent.partida.id])}
-                                                {!destinoCompPorJogoId[ent.partida.id]?.pulaColuna && (
-                                                  <span
-                                                    aria-hidden="true"
-                                                    className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
-                                                  />
+                                    ? (
+                                        <>
+                                          {analiseByesComp.entradasPrimeiraFasePorAlvo.map((entradas, bIdx) => {
+                                            const filtradas = entradas.filter(
+                                              (ent) => ent.tipo === 'BYE' || !diretosIdsCol0Std.has(ent.partida.id)
+                                            );
+                                            if (filtradas.length === 0) return null;
+                                            return (
+                                              <div key={`bye-slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-2">
+                                                {filtradas.map((ent, eIdx) =>
+                                                  ent.tipo === 'JOGO' ? (
+                                                    <div key={ent.partida.id} className="relative">
+                                                      {renderCardBracketFifa(ent.partida, false, undefined, destinoCompPorJogoId[ent.partida.id])}
+                                                      <span
+                                                        aria-hidden="true"
+                                                        className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
+                                                      />
+                                                    </div>
+                                                  ) : (
+                                                    <div key={`bye-${bIdx}-${eIdx}-${ent.escolaId}`} className="relative">
+                                                      {renderCardByePublico(ent, `card-bye-${bIdx}-${eIdx}-${ent.escolaId}`)}
+                                                      <span
+                                                        aria-hidden="true"
+                                                        className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
+                                                      />
+                                                    </div>
+                                                  )
                                                 )}
                                               </div>
-                                            ) : (
-                                              <div key={`bye-${bIdx}-${eIdx}-${ent.escolaId}`} className="relative">
-                                                {renderCardByePublico(ent, `card-bye-${bIdx}-${eIdx}-${ent.escolaId}`)}
-                                                <span
-                                                  aria-hidden="true"
-                                                  className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
-                                                />
-                                              </div>
-                                            )
+                                            );
+                                          })}
+                                          {diretosDaCol0Std.length > 0 && (
+                                            <div className="flex flex-col gap-2 pt-2 border-t border-dashed border-[#C5D3CA]">
+                                              {diretosDaCol0Std.map((j) => (
+                                                <div key={j.id} className="relative">
+                                                  {renderCardBracketFifa(j, false, undefined, destinoCompPorJogoId[j.id])}
+                                                </div>
+                                              ))}
+                                            </div>
                                           )}
-                                        </div>
-                                      ))
+                                        </>
+                                      )
                                     : mapaPorAlvo
                                     ? (
                                         <>
