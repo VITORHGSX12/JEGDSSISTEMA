@@ -2081,6 +2081,145 @@ export function analisarByesMataMata(
   };
 }
 
+export interface DestinoDiretoJogo {
+  targetNumeroJogo: number | null;
+  targetFase: string;
+  targetColIdx: number;
+  pulaColuna: boolean;
+  slot: 'A' | 'B';
+}
+
+/**
+ * Ordena os confrontos de cada coluna eliminatória de cima para baixo seguindo a árvore real
+ * (partindo da Final / última fase até as chaves de abertura), garantindo que jogos que formam
+ * o mesmo confronto seguinte fiquem adjacentes e identificando avanços que pulam uma fase.
+ */
+export function ordenarFasesPorArvoreMataMata<
+  T extends {
+    id: string;
+    numeroJogo?: number | null;
+    fase: string;
+    escolaAId: string;
+    escolaBId: string;
+  }
+>(
+  fases: Array<{ fase: string; label: string; jogos: T[] }>,
+  jogosRaizExtras: T[] = []
+): {
+  fasesOrdenadas: Array<{ fase: string; label: string; jogos: T[] }>;
+  destinoPorJogoId: Record<string, DestinoDiretoJogo>;
+  feedersPorJogoId: Record<string, { feederIds: string[] }>;
+} {
+  if (fases.length === 0) {
+    return { fasesOrdenadas: [], destinoPorJogoId: {}, feedersPorJogoId: {} };
+  }
+
+  const colIdxPorFase = new Map<string, number>();
+  const jogoPorNum = new Map<number, { jogo: T; colIdx: number }>();
+
+  fases.forEach((col, cIdx) => {
+    colIdxPorFase.set(col.fase, cIdx);
+    col.jogos.forEach((j) => {
+      if (typeof j.numeroJogo === 'number' && j.numeroJogo > 0) {
+        jogoPorNum.set(j.numeroJogo, { jogo: j, colIdx: cIdx });
+      }
+    });
+  });
+
+  const destinoPorJogoId: Record<string, DestinoDiretoJogo> = {};
+  const feedersPorJogoId: Record<string, { feederIds: string[] }> = {};
+
+  const extrairOrigem = (refId: string) => {
+    const m = typeof refId === 'string' ? refId.match(/^TBD_VENCEDOR[_\s]J(\d+)$/i) : null;
+    if (!m) return null;
+    return jogoPorNum.get(parseInt(m[1], 10)) || null;
+  };
+
+  fases.forEach((col, cIdx) => {
+    col.jogos.forEach((t) => {
+      const fIds: string[] = [];
+      (['A', 'B'] as const).forEach((lado) => {
+        const refId = lado === 'A' ? t.escolaAId : t.escolaBId;
+        const orig = extrairOrigem(refId);
+        if (orig) {
+          fIds.push(orig.jogo.id);
+          destinoPorJogoId[orig.jogo.id] = {
+            targetNumeroJogo: t.numeroJogo ?? null,
+            targetFase: t.fase,
+            targetColIdx: cIdx,
+            pulaColuna: cIdx - orig.colIdx > 1,
+            slot: lado,
+          };
+        }
+      });
+      feedersPorJogoId[t.id] = { feederIds: fIds };
+    });
+  });
+
+  // Se existirem jogos raiz externos (ex.: Final no Lados Opostos), registra vínculo para ordenar a última coluna lateral
+  jogosRaizExtras.forEach((t, extraIdx) => {
+    (['A', 'B'] as const).forEach((lado) => {
+      const refId = lado === 'A' ? t.escolaAId : t.escolaBId;
+      const orig = extrairOrigem(refId);
+      if (orig && !destinoPorJogoId[orig.jogo.id]) {
+        destinoPorJogoId[orig.jogo.id] = {
+          targetNumeroJogo: t.numeroJogo ?? null,
+          targetFase: t.fase,
+          targetColIdx: fases.length + extraIdx,
+          pulaColuna: false,
+          slot: lado,
+        };
+      }
+    });
+  });
+
+  // Ordenação DFS em pós-ordem / topo-para-baixo a partir das raízes
+  const ordemVisitacaoPorCol: T[][] = fases.map(() => []);
+  const visitados = new Set<string>();
+
+  const visitar = (jogo: T, colIdx: number) => {
+    if (visitados.has(jogo.id)) return;
+    visitados.add(jogo.id);
+
+    const origA = extrairOrigem(jogo.escolaAId);
+    const origB = extrairOrigem(jogo.escolaBId);
+    if (origA) visitar(origA.jogo, origA.colIdx);
+    if (origB) visitar(origB.jogo, origB.colIdx);
+
+    if (ordemVisitacaoPorCol[colIdx]) {
+      ordemVisitacaoPorCol[colIdx].push(jogo);
+    }
+  };
+
+  if (jogosRaizExtras.length > 0) {
+    jogosRaizExtras.forEach((raiz) => {
+      const origA = extrairOrigem(raiz.escolaAId);
+      const origB = extrairOrigem(raiz.escolaBId);
+      if (origA) visitar(origA.jogo, origA.colIdx);
+      if (origB) visitar(origB.jogo, origB.colIdx);
+    });
+  } else {
+    const ultimaCol = fases[fases.length - 1];
+    ultimaCol.jogos.forEach((raiz) => visitar(raiz, fases.length - 1));
+  }
+
+  // Preserva eventuais jogos sem vínculo explícito (ex.: TBD_MELHOR_PERD_*) na ordem relativa original
+  fases.forEach((col, cIdx) => {
+    col.jogos.forEach((j) => {
+      if (!visitados.has(j.id)) {
+        visitar(j, cIdx);
+      }
+    });
+  });
+
+  const fasesOrdenadas = fases.map((col, cIdx) => ({
+    ...col,
+    jogos: ordemVisitacaoPorCol[cIdx].length > 0 ? ordemVisitacaoPorCol[cIdx] : col.jogos,
+  }));
+
+  return { fasesOrdenadas, destinoPorJogoId, feedersPorJogoId };
+}
+
 // ============================================================
 // 6. ATLETISMO (OLÍMPICO EM RAIAS — 5 RAIAS / PASSAM 3 PROPORCIONAL)
 // ============================================================

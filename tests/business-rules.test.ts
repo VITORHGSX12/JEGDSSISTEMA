@@ -11,6 +11,7 @@ import {
   calcularAtualizacoesAvancoMataMata,
   descreverEstruturaMataMata,
   gerarChaveamentoColetivoOuTenisMesa,
+  ordenarFasesPorArvoreMataMata,
 } from '../src/lib/chaveamento-service';
 
 function assert(condition: boolean, message: string) {
@@ -567,6 +568,30 @@ const finalRep = simRep.find((p) => p.fase === 'FINAL');
 assert(
   Boolean(finalRep && !finalRep.escolaAId.startsWith('TBD_') && !finalRep.escolaBId.startsWith('TBD_')),
   '3 Quartas + Repescagem: progressão completa incluindo Melhor Perdedor preenche Semis e Final'
+);
+
+// 9. TESTE DE ORDENAÇÃO VISUAL DA ÁRVORE (EVITA CONECTORES CRUZADOS OU JOGO FORA DE ORDEM)
+console.log('\n9. Teste de Ordenação por Árvore Real e Rotas Diretas:');
+const colsSimShuffled = ['OITAVAS', 'QUARTAS', 'SEMIFINAL', 'FINAL'].map((fase) => ({
+  fase,
+  label: fase,
+  jogos: res10.partidas
+    .map((p, idx) => ({ ...p, id: `ord-${idx}` }))
+    .filter((p) => p.fase === fase)
+    // simula embaralhamento de exibição por horário (como ocorria no PDF com J75 depois de J78)
+    .sort((a, b) => (a.numeroJogo === 2 ? 1 : b.numeroJogo === 2 ? -1 : a.numeroJogo - b.numeroJogo)),
+}));
+const ordTree = ordenarFasesPorArvoreMataMata(colsSimShuffled);
+const numsOitavasOrd = ordTree.fasesOrdenadas[0].jogos.map((j) => j.numeroJogo);
+assert(
+  JSON.stringify(numsOitavasOrd) === JSON.stringify([1, 2, 3, 4, 5]),
+  `Oitavas ordenadas exatamente pela árvore real sem deslocar J2 para o rodapé (obtido: ${numsOitavasOrd.join(',')})`
+);
+const j1Id = ordTree.fasesOrdenadas[0].jogos[0].id;
+const j3Id = ordTree.fasesOrdenadas[0].jogos[2].id;
+assert(
+  ordTree.destinoPorJogoId[j1Id]?.pulaColuna === false && ordTree.destinoPorJogoId[j3Id]?.pulaColuna === true,
+  'Árvore identifica exatamente quais jogos vão para Quartas (pulaColuna=false) e quais avançam direto à Semifinal (pulaColuna=true)'
 );
 
 console.log('\n🎉 TODOS OS TESTES DE REGRAS DE NEGÓCIO PASSARAM COM 100% DE SUCESSO!');

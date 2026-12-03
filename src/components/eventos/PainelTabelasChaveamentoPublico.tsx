@@ -23,6 +23,7 @@ import {
 } from '@/lib/eventos-service';
 import {
   ByeEntradaFase,
+  DestinoDiretoJogo,
   EstruturaXadrez,
   FaseAtletismo,
   ORDEM_FASES_MATA_MATA,
@@ -32,6 +33,7 @@ import {
   formatarPlacarComPenaltis,
   normalizarCodigoModalidade,
   obterConfigColunasModalidade,
+  ordenarFasesPorArvoreMataMata,
 } from '@/lib/chaveamento-service';
 
 interface ClassificacaoGrupo {
@@ -239,7 +241,8 @@ export function PainelTabelasChaveamentoPublico({
   const renderCardBracketFifa = (
     p: PartidaEventoItem,
     isFinal = false,
-    byeIds?: Set<string>
+    byeIds?: Set<string>,
+    destinoDireto?: DestinoDiretoJogo
   ) => {
     const encerrado = p.status === 'ENCERRADO' || p.status === 'WO';
     const aoVivo = p.status === 'AO_VIVO';
@@ -370,6 +373,12 @@ export function PainelTabelasChaveamentoPublico({
         {encerrado && p.detalhesPlacar && (
           <div className="px-3 py-1 bg-[#F7F9F8] border-t border-[#EDF2EE] text-[10px] text-center font-semibold text-slate-500">
             {p.detalhesPlacar}
+          </div>
+        )}
+        {destinoDireto?.pulaColuna && (
+          <div className="px-3 py-1 bg-[#ECFDF5] border-t border-[#D1FAE5] text-[10px] text-center font-bold text-[#087A5B]">
+            Avança direto p/ {FASES_LABEL[destinoDireto.targetFase] || destinoDireto.targetFase}
+            {destinoDireto.targetNumeroJogo ? ` (J${destinoDireto.targetNumeroJogo})` : ''} →
           </div>
         )}
       </div>
@@ -503,11 +512,14 @@ export function PainelTabelasChaveamentoPublico({
               const sexoLabel = comp.sexo === 'FEMININO' ? 'Feminino' : 'Masculino';
               const configCol = obterConfigColunasModalidade(comp.modalidadeCodigo);
 
-              const fasesCols = ORDEM_FASES.map((fase) => ({
-                fase,
-                label: fase === 'FINAL' ? 'Final' : FASES_LABEL[fase] || fase,
-                jogos: comp.mataMata.filter((p) => p.fase === fase),
-              })).filter((col) => col.jogos.length > 0);
+              const arvoreComp = ordenarFasesPorArvoreMataMata(
+                ORDEM_FASES.map((fase) => ({
+                  fase,
+                  label: fase === 'FINAL' ? 'Final' : FASES_LABEL[fase] || fase,
+                  jogos: comp.mataMata.filter((p) => p.fase === fase),
+                })).filter((col) => col.jogos.length > 0)
+              );
+              const fasesCols = arvoreComp.fasesOrdenadas;
               const analiseByesComp = analisarByesMataMata(fasesCols);
               const jogoTerceiro = comp.mataMata.find((p) => p.fase === 'TERCEIRO_LUGAR') || null;
               const jogoFinalComp = comp.mataMata.find((p) => p.fase === 'FINAL') || null;
@@ -517,29 +529,38 @@ export function PainelTabelasChaveamentoPublico({
                 if (!temEsq || !temDir || !jogoFinalComp) return null;
 
                 const fasesBase = ORDEM_FASES.filter((f) => f !== 'FINAL');
-                const fasesEsq = fasesBase
-                  .map((fase) => ({
-                    fase,
-                    label: FASES_LABEL[fase] || fase,
-                    jogos: comp.mataMata.filter((p) => p.fase === fase && p.grupo === 'Lado Esquerdo'),
-                  }))
-                  .filter((col) => col.jogos.length > 0);
-                const fasesDir = fasesBase
-                  .map((fase) => ({
-                    fase,
-                    label: FASES_LABEL[fase] || fase,
-                    jogos: comp.mataMata.filter((p) => p.fase === fase && p.grupo === 'Lado Direito'),
-                  }))
-                  .filter((col) => col.jogos.length > 0);
-                if (fasesEsq.length === 0 || fasesDir.length === 0) return null;
+                const extrasRaiz = [jogoFinalComp];
+                const ordEsq = ordenarFasesPorArvoreMataMata(
+                  fasesBase
+                    .map((fase) => ({
+                      fase,
+                      label: FASES_LABEL[fase] || fase,
+                      jogos: comp.mataMata.filter((p) => p.fase === fase && p.grupo === 'Lado Esquerdo'),
+                    }))
+                    .filter((col) => col.jogos.length > 0),
+                  extrasRaiz
+                );
+                const ordDir = ordenarFasesPorArvoreMataMata(
+                  fasesBase
+                    .map((fase) => ({
+                      fase,
+                      label: FASES_LABEL[fase] || fase,
+                      jogos: comp.mataMata.filter((p) => p.fase === fase && p.grupo === 'Lado Direito'),
+                    }))
+                    .filter((col) => col.jogos.length > 0),
+                  extrasRaiz
+                );
+                if (ordEsq.fasesOrdenadas.length === 0 || ordDir.fasesOrdenadas.length === 0) return null;
 
                 return {
-                  fasesEsq,
-                  fasesDir,
-                  analiseEsq: analisarByesMataMata(fasesEsq),
-                  analiseDir: analisarByesMataMata(fasesDir),
+                  fasesEsq: ordEsq.fasesOrdenadas,
+                  fasesDir: ordDir.fasesOrdenadas,
+                  analiseEsq: analisarByesMataMata(ordEsq.fasesOrdenadas),
+                  analiseDir: analisarByesMataMata(ordDir.fasesOrdenadas),
+                  destinoPorJogoId: { ...ordEsq.destinoPorJogoId, ...ordDir.destinoPorJogoId },
                 };
               })();
+              const destinoCompPorJogoId = ladosOpostosComp?.destinoPorJogoId || arvoreComp.destinoPorJogoId;
 
               const faseBadge = temMataMata && temTabelas
                 ? 'Grupos + Eliminatória'
@@ -674,8 +695,10 @@ export function PainelTabelasChaveamentoPublico({
                                                 {entradas.map((ent, eIdx) =>
                                                   ent.tipo === 'JOGO' ? (
                                                     <div key={ent.partida.id} className="relative">
-                                                      {renderCardBracketFifa(ent.partida, false)}
-                                                      <span aria-hidden="true" className={connClass} />
+                                                      {renderCardBracketFifa(ent.partida, false, undefined, destinoCompPorJogoId[ent.partida.id])}
+                                                      {!destinoCompPorJogoId[ent.partida.id]?.pulaColuna && (
+                                                        <span aria-hidden="true" className={connClass} />
+                                                      )}
                                                     </div>
                                                   ) : (
                                                     <div key={`bye-${direcao}-${bIdx}-${eIdx}-${ent.escolaId}`} className="relative">
@@ -691,16 +714,20 @@ export function PainelTabelasChaveamentoPublico({
                                               <div key={`slot-${direcao}-${bIdx}`} className="flex-1 flex flex-col justify-center gap-3">
                                                 {bucket.map((jogo) => (
                                                   <div key={jogo.id} className="relative">
-                                                    {renderCardBracketFifa(jogo, false, byeIdsCol)}
-                                                    <span aria-hidden="true" className={connClass} />
+                                                    {renderCardBracketFifa(jogo, false, byeIdsCol, destinoCompPorJogoId[jogo.id])}
+                                                    {!destinoCompPorJogoId[jogo.id]?.pulaColuna && (
+                                                      <span aria-hidden="true" className={connClass} />
+                                                    )}
                                                   </div>
                                                 ))}
                                               </div>
                                             ))
                                           : col.jogos.map((jogo) => (
                                               <div key={jogo.id} className="relative">
-                                                {renderCardBracketFifa(jogo, false, byeIdsCol)}
-                                                <span aria-hidden="true" className={connClass} />
+                                                {renderCardBracketFifa(jogo, false, byeIdsCol, destinoCompPorJogoId[jogo.id])}
+                                                {!destinoCompPorJogoId[jogo.id]?.pulaColuna && (
+                                                  <span aria-hidden="true" className={connClass} />
+                                                )}
                                               </div>
                                             ))}
                                       </div>
@@ -757,11 +784,16 @@ export function PainelTabelasChaveamentoPublico({
                               colIdx === 1 && analiseByesComp.totalByesPrimeiraFase > 0
                                 ? analiseByesComp.byeIdsSegundaFase
                                 : undefined;
-                            const gruposPorAlvo =
+                            const mapaPorAlvo =
                               !temByesNaPrimeira && proxCol && col.jogos.length < proxCol.jogos.length * 2
                                 ? (() => {
                                     const buckets = proxCol.jogos.map(() => [] as typeof col.jogos);
+                                    const diretosProxima: typeof col.jogos = [];
                                     col.jogos.forEach((orig, idx) => {
+                                      if (destinoCompPorJogoId[orig.id]?.pulaColuna) {
+                                        diretosProxima.push(orig);
+                                        return;
+                                      }
                                       const refTag = orig.numeroJogo ? `TBD_VENCEDOR_J${orig.numeroJogo}` : null;
                                       let tIdx = refTag
                                         ? proxCol.jogos.findIndex((t) => t.escolaAId === refTag || t.escolaBId === refTag)
@@ -769,7 +801,7 @@ export function PainelTabelasChaveamentoPublico({
                                       if (tIdx === -1) tIdx = Math.min(idx, proxCol.jogos.length - 1);
                                       buckets[tIdx].push(orig);
                                     });
-                                    return buckets;
+                                    return { buckets, diretosProxima };
                                   })()
                                 : null;
 
@@ -795,11 +827,13 @@ export function PainelTabelasChaveamentoPublico({
                                           {entradas.map((ent, eIdx) =>
                                             ent.tipo === 'JOGO' ? (
                                               <div key={ent.partida.id} className="relative">
-                                                {renderCardBracketFifa(ent.partida, false)}
-                                                <span
-                                                  aria-hidden="true"
-                                                  className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
-                                                />
+                                                {renderCardBracketFifa(ent.partida, false, undefined, destinoCompPorJogoId[ent.partida.id])}
+                                                {!destinoCompPorJogoId[ent.partida.id]?.pulaColuna && (
+                                                  <span
+                                                    aria-hidden="true"
+                                                    className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
+                                                  />
+                                                )}
                                               </div>
                                             ) : (
                                               <div key={`bye-${bIdx}-${eIdx}-${ent.escolaId}`} className="relative">
@@ -813,28 +847,41 @@ export function PainelTabelasChaveamentoPublico({
                                           )}
                                         </div>
                                       ))
-                                    : gruposPorAlvo
-                                    ? gruposPorAlvo.map((bucket, bIdx) => (
-                                        <div key={`slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-3">
-                                          {bucket.map((jogo) => (
-                                            <div key={jogo.id} className="relative">
-                                              {renderCardBracketFifa(jogo, isFinalCol, byeIdsCol)}
-                                              {colIdx < fasesCols.length - 1 && (
-                                                <span
-                                                  aria-hidden="true"
-                                                  className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
-                                                />
-                                              )}
-                                              {colIdx > 0 && (
-                                                <span
-                                                  aria-hidden="true"
-                                                  className="hidden sm:block absolute top-1/2 -left-3 w-3 h-px bg-[#C5D3CA]"
-                                                />
-                                              )}
+                                    : mapaPorAlvo
+                                    ? (
+                                        <>
+                                          {mapaPorAlvo.buckets.map((bucket, bIdx) => (
+                                            <div key={`slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-3">
+                                              {bucket.map((jogo) => (
+                                                <div key={jogo.id} className="relative">
+                                                  {renderCardBracketFifa(jogo, isFinalCol, byeIdsCol, destinoCompPorJogoId[jogo.id])}
+                                                  {colIdx < fasesCols.length - 1 && !destinoCompPorJogoId[jogo.id]?.pulaColuna && (
+                                                    <span
+                                                      aria-hidden="true"
+                                                      className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
+                                                    />
+                                                  )}
+                                                  {colIdx > 0 && (
+                                                    <span
+                                                      aria-hidden="true"
+                                                      className="hidden sm:block absolute top-1/2 -left-3 w-3 h-px bg-[#C5D3CA]"
+                                                    />
+                                                  )}
+                                                </div>
+                                              ))}
                                             </div>
                                           ))}
-                                        </div>
-                                      ))
+                                          {mapaPorAlvo.diretosProxima.length > 0 && (
+                                            <div className="flex flex-col gap-3 pt-2 border-t border-dashed border-[#C5D3CA]">
+                                              {mapaPorAlvo.diretosProxima.map((jogo) => (
+                                                <div key={jogo.id} className="relative">
+                                                  {renderCardBracketFifa(jogo, isFinalCol, byeIdsCol, destinoCompPorJogoId[jogo.id])}
+                                                </div>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </>
+                                      )
                                     : col.jogos.map((jogo) => (
                                         <div key={jogo.id} className="relative">
                                           {isFinalCol && (
@@ -842,9 +889,9 @@ export function PainelTabelasChaveamentoPublico({
                                               <Trophy className="w-5 h-5 text-[#0B4F35]" />
                                             </div>
                                           )}
-                                          {renderCardBracketFifa(jogo, isFinalCol, byeIdsCol)}
+                                          {renderCardBracketFifa(jogo, isFinalCol, byeIdsCol, destinoCompPorJogoId[jogo.id])}
                                           {/* Conector horizontal à direita */}
-                                          {colIdx < fasesCols.length - 1 && (
+                                          {colIdx < fasesCols.length - 1 && !destinoCompPorJogoId[jogo.id]?.pulaColuna && (
                                             <span
                                               aria-hidden="true"
                                               className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
