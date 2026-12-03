@@ -543,7 +543,7 @@ export function PainelTabelasChaveamentoPublico({
                             const isFinalCol = col.fase === 'FINAL';
                             const proxCol = colIdx < fasesCols.length - 1 ? fasesCols[colIdx + 1] : null;
                             const gruposPorAlvo =
-                              proxCol && col.jogos.length <= proxCol.jogos.length
+                              proxCol && col.jogos.length < proxCol.jogos.length * 2
                                 ? (() => {
                                     const buckets = proxCol.jogos.map(() => [] as typeof col.jogos);
                                     col.jogos.forEach((orig, idx) => {

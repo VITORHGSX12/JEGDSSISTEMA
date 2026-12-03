@@ -1394,13 +1394,19 @@ export function ChaveamentoInterativo({
               <Radio className="w-3.5 h-3.5" />
               <span>{ocupadoId === 'PUBLICAR' ? 'Publicando...' : 'Publicar Eventos & Telão'}</span>
             </button>
-            {temMataMata && temGrupos && (
+            {temMataMata &&
+              (temGrupos ||
+                partidasOrdenadas.some(
+                  (p) =>
+                    p.escolaAId?.startsWith('TBD_MELHOR_PERD_') ||
+                    p.escolaBId?.startsWith('TBD_MELHOR_PERD_')
+                )) && (
               <button
                 type="button"
                 disabled={ocupadoId === 'RECALC'}
                 onClick={handleRecalcularAvanco}
                 className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[#0F2540] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                title="Sincronizar classificados dos grupos para o mata-mata"
+                title="Sincronizar classificados e repescagem para a próxima fase"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${ocupadoId === 'RECALC' ? 'animate-spin' : ''}`} />
                 <span className="hidden sm:inline">Sincronizar</span>
@@ -2239,7 +2245,7 @@ export function ChaveamentoInterativo({
                 {fasesMataMata.map((col, colIdx) => {
                   const temProxima = colIdx < fasesMataMata.length - 1;
                   const proxCol = temProxima ? fasesMataMata[colIdx + 1] : null;
-                  const alinharPorAlvo = Boolean(proxCol && col.jogos.length <= proxCol.jogos.length);
+                  const alinharPorAlvo = Boolean(proxCol && col.jogos.length < proxCol.jogos.length * 2);
 
                   const gruposPorAlvo: PartidaEventoItem[][] | null = alinharPorAlvo && proxCol
                     ? (() => {

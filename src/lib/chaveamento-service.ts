@@ -858,6 +858,12 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
     return { horario, local };
   };
 
+  const alinharProximoHorario = () => {
+    if (locais.length > 1 && slotIndex % locais.length !== 0) {
+      slotIndex += locais.length - (slotIndex % locais.length);
+    }
+  };
+
   // --- MODO A: FINAL DIRETA (2 participantes, exceto quando Pontos Corridos explícito) ---
   if (formato === 'FINAL_DIRETA' || (participantes.length === 2 && formato !== 'BERGER_UNICO')) {
     const emb = embaralharComSeed(participantes, seed);
@@ -884,43 +890,27 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
     return { grupos: [{ nome: 'Final Direta', participantes: emb }], partidas };
   }
 
-  // --- MODO B: MATA-MATA DIRETO (Eliminatória Simples de cima para baixo) ---
+  // --- MODO B: MATA-MATA DIRETO (Máxima participação na 1ª fase; repescagem por índice técnico se faltar vaga) ---
   if (formato === 'MATA_MATA') {
     const embBruto = embaralharComSeed(participantes, seed);
     const n = embBruto.length;
     let potencia = 2;
     while (potencia < n) potencia *= 2;
-    const totalByes = potencia - n;
-    const numSlotsPrimeiraRodada = potencia / 2;
-    const numJogosPrimeiraFase = Math.max(0, n - numSlotsPrimeiraRodada);
+    const vagasProximaFase = potencia / 2;
 
     const faseInicial =
       potencia === 16 ? 'OITAVAS' : potencia === 8 ? 'QUARTAS' : potencia === 4 ? 'SEMIFINAL' : 'FINAL';
 
-    // Distribui jogos preliminares de cima para baixo nos confrontos da 2ª fase
-    // (ex.: em 10 equipes -> J1 vai para Q1 e J2 vai para Q2, descendo para Q3 e Q4)
-    const ordemPrelimTopDown: number[] = [];
-    const qtdConfrontos2Fase = Math.max(1, Math.floor(numSlotsPrimeiraRodada / 2));
-    for (let q = 0; q < qtdConfrontos2Fase; q++) {
-      const slotInferior = 2 * q + 1;
-      if (slotInferior < numSlotsPrimeiraRodada) ordemPrelimTopDown.push(slotInferior);
-    }
-    for (let q = 0; q < qtdConfrontos2Fase; q++) {
-      const slotSuperior = 2 * q;
-      if (slotSuperior < numSlotsPrimeiraRodada) ordemPrelimTopDown.push(slotSuperior);
-    }
-    const slotsPrelimSet = new Set(ordemPrelimTopDown.slice(0, numJogosPrimeiraFase));
+    // Todos os pares possíveis jogam na 1ª fase (evita mandar times diretos às Quartas):
+    // Ex. 10 times -> 5 jogos nas Oitavas (0 BYEs) + 3 Melhores Perdedores completam as 8 vagas das Quartas.
+    // Ex. 11 times -> 5 jogos nas Oitavas (1 BYE mínimo) + 2 Melhores Perdedores.
+    const qtdJogosPrimeiraFase = Math.floor(n / 2);
+    const qtdByes = n % 2;
+    const diretosProximaFase = qtdJogosPrimeiraFase + qtdByes;
+    const qtdMelhoresPerdedores = Math.max(0, vagasProximaFase - diretosProximaFase);
+    const numMatches2Fase = Math.max(1, Math.floor(vagasProximaFase / 2));
 
-    // Capacidade exata da metade superior e metade inferior (para separar equipes da mesma escola)
-    const metadeSlots = Math.ceil(numSlotsPrimeiraRodada / 2);
-    let capTop = 0;
-    let capBot = 0;
-    for (let s = 0; s < numSlotsPrimeiraRodada; s++) {
-      const qtdNoSlot = slotsPrelimSet.has(s) ? 2 : 1;
-      if (s < metadeSlots) capTop += qtdNoSlot;
-      else capBot += qtdNoSlot;
-    }
-
+    // Separa equipes da mesma escola (ex.: Equipe A e Equipe B) entre os lados da chave
     const porEscola = new Map<string, ParticipanteChaveamento[]>();
     for (const p of embBruto) {
       if (!porEscola.has(p.escolaId)) porEscola.set(p.escolaId, []);
@@ -936,7 +926,8 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
       else singleTeams.push(lista[0]);
     });
 
-    // Coloca equipes da mesma escola em lados opostos sempre que houver vaga
+    const capTop = Math.ceil(n / 2);
+    const capBot = n - capTop;
     for (const lista of multiTeams) {
       lista.forEach((p, idx) => {
         if (idx % 2 === 0 && poolTop.length < capTop) poolTop.push(p);
@@ -949,56 +940,85 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
       else poolBot.push(p);
     }
 
-    const vencedoresSlots: { id?: string; label: string; participante?: ParticipanteChaveamento }[] = new Array(
-      numSlotsPrimeiraRodada
-    );
-    const emb: ParticipanteChaveamento[] = [];
-    const jogosSemifinalInicial: number[] = [];
+    // Monta a fila ordenada separando escolas repetidas antes de parear cada confronto
+    const emb: ParticipanteChaveamento[] = [...poolTop, ...poolBot];
+    const byeParticipante = qtdByes === 1 ? emb.pop() : undefined;
 
-    let idxTop = 0;
-    let idxBot = 0;
-    const pegarProximoDaMetade = (s: number): ParticipanteChaveamento | undefined => {
-      if (s < metadeSlots) {
-        return idxTop < poolTop.length ? poolTop[idxTop++] : poolBot[idxBot++];
+    // Garante que nenhuma dupla da 1ª fase enfrente a mesma escola quando houver troca possível
+    for (let i = 0; i + 1 < emb.length; i += 2) {
+      if (emb[i].escolaId === emb[i + 1].escolaId) {
+        const swapIdx = emb.findIndex((cand, idx) => idx > i + 1 && cand.escolaId !== emb[i].escolaId);
+        if (swapIdx !== -1) {
+          const tmp = emb[i + 1];
+          emb[i + 1] = emb[swapIdx];
+          emb[swapIdx] = tmp;
+        }
       }
-      return idxBot < poolBot.length ? poolBot[idxBot++] : poolTop[idxTop++];
-    };
+    }
 
-    for (let slotIdx = 0; slotIdx < numSlotsPrimeiraRodada; slotIdx++) {
-      if (slotsPrelimSet.has(slotIdx)) {
-        const a = pegarProximoDaMetade(slotIdx);
-        const b = pegarProximoDaMetade(slotIdx);
-        if (!a || !b) continue;
-        emb.push(a, b);
-        const { horario, local } = proximoSlot();
-        const jNum = numJogo++;
-        if (faseInicial === 'SEMIFINAL') jogosSemifinalInicial.push(jNum);
-        partidas.push({
-          numeroJogo: jNum,
-          modalidadeCodigo,
-          modalidadeNome,
-          categoria,
-          sexo,
-          fase: faseInicial,
-          grupo: null,
-          dataEvento,
-          horario,
-          local,
-          escolaAId: a.id,
-          escolaANome: a.nome,
-          escolaASigla: a.sigla,
-          escolaBId: b.id,
-          escolaBNome: b.nome,
-          escolaBSigla: b.sigla,
-          observacao: `Eliminatória Direta — Jogo ${jNum}`,
+    // Prepara quais slots da 2ª fase recebem BYE / Melhores Perdedores (sempre em slot ímpar 2*q + 1)
+    type SlotInfo = { id?: string; label: string; participante?: ParticipanteChaveamento };
+    const slotReserva = new Map<number, SlotInfo>();
+
+    // Se houver 1 BYE (N ímpar), coloca no último confronto da 2ª fase (ex.: Q4) para manter Oitavas no topo
+    let proxMatchLivre = 0;
+    if (byeParticipante) {
+      const slotBye = 2 * (numMatches2Fase - 1) + 1;
+      slotReserva.set(slotBye, { label: byeParticipante.sigla, participante: byeParticipante });
+    }
+
+    const faseLabelCurta =
+      faseInicial === 'OITAVAS' ? 'Oitavas' : faseInicial === 'QUARTAS' ? 'Quartas' : 'Semifinal';
+    // Os melhores perdedores entram de baixo para cima nas vagas extras (ex.: Q1 pega 3º MP, Q2 pega 2º MP, Q3 pega 1º MP)
+    for (let r = qtdMelhoresPerdedores; r >= 1; r--) {
+      while (proxMatchLivre < numMatches2Fase && slotReserva.has(2 * proxMatchLivre + 1)) {
+        proxMatchLivre++;
+      }
+      if (proxMatchLivre < numMatches2Fase) {
+        slotReserva.set(2 * proxMatchLivre + 1, {
+          id: `TBD_MELHOR_PERD_${faseInicial}_${r}`,
+          label: `${r}º Melhor Perd. (${faseLabelCurta})`,
         });
-        vencedoresSlots[slotIdx] = { id: `TBD_VENCEDOR_J${jNum}`, label: `Vencedor J${jNum}` };
-      } else {
-        const p = pegarProximoDaMetade(slotIdx);
-        if (!p) continue;
-        emb.push(p);
-        vencedoresSlots[slotIdx] = { label: p.sigla, participante: p };
+        proxMatchLivre++;
       }
+    }
+
+    const vencedoresSlots: SlotInfo[] = new Array(vagasProximaFase);
+    const jogosSemifinalInicial: number[] = [];
+    let idxPar = 0;
+
+    for (let slotIdx = 0; slotIdx < vagasProximaFase; slotIdx++) {
+      const reserva = slotReserva.get(slotIdx);
+      if (reserva) {
+        vencedoresSlots[slotIdx] = reserva;
+        continue;
+      }
+      const a = emb[idxPar++];
+      const b = emb[idxPar++];
+      if (!a || !b) continue;
+      const { horario, local } = proximoSlot();
+      const jNum = numJogo++;
+      if (faseInicial === 'SEMIFINAL') jogosSemifinalInicial.push(jNum);
+      partidas.push({
+        numeroJogo: jNum,
+        modalidadeCodigo,
+        modalidadeNome,
+        categoria,
+        sexo,
+        fase: faseInicial,
+        grupo: null,
+        dataEvento,
+        horario,
+        local,
+        escolaAId: a.id,
+        escolaANome: a.nome,
+        escolaASigla: a.sigla,
+        escolaBId: b.id,
+        escolaBNome: b.nome,
+        escolaBSigla: b.sigla,
+        observacao: `Eliminatória Direta — Jogo ${jNum}`,
+      });
+      vencedoresSlots[slotIdx] = { id: `TBD_VENCEDOR_J${jNum}`, label: `Vencedor J${jNum}` };
     }
 
     if (faseInicial === 'SEMIFINAL' && incluirTerceiroLugar && jogosSemifinalInicial.length === 2) {
@@ -1036,6 +1056,7 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
     let slotsAtuais = vencedoresSlots.filter(Boolean);
 
     while (faseAtual && slotsAtuais.length >= 2) {
+      alinharProximoHorario();
       const proximosSlots: { id?: string; label: string; participante?: ParticipanteChaveamento }[] = [];
       const jogosSemifinal: number[] = [];
 
@@ -1133,7 +1154,15 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
     }
 
     return {
-      grupos: [{ nome: `Chave Eliminatória (${n} participantes, ${totalByes} BYE)`, participantes: emb }],
+      grupos: [
+        {
+          nome:
+            qtdMelhoresPerdedores > 0
+              ? `Chave Eliminatória (${n} participantes · ${qtdJogosPrimeiraFase} jogos na 1ª fase + ${qtdMelhoresPerdedores} repescagem)`
+              : `Chave Eliminatória (${n} participantes, ${qtdByes} BYE)`,
+          participantes: [...emb, ...(byeParticipante ? [byeParticipante] : [])],
+        },
+      ],
       partidas,
     };
   }
@@ -1449,8 +1478,119 @@ export function calcularAtualizacoesAvancoMataMata(
     if (p.numeroJogo) porNumero.set(p.numeroJogo, p);
   });
 
+  // Pré-calcula repescagem sem rematch imediato para placeholders TBD_MELHOR_PERD_{FASE}_{RANK}
+  const repescagemResolvida = new Map<string, { id: string; nome: string; sigla: string }>();
+  const fasesComRepescagem = new Set<string>();
+  partidasCategoria.forEach((p) => {
+    [p.escolaAId, p.escolaBId].forEach((sid) => {
+      const m = typeof sid === 'string' ? sid.match(/^TBD_MELHOR_PERD_([A-Z_]+)_(\d+)$/i) : null;
+      if (m) fasesComRepescagem.add(m[1].toUpperCase());
+    });
+  });
+
+  fasesComRepescagem.forEach((faseRef) => {
+    const jogosDaFase = partidasCategoria
+      .filter((p) => p.fase === faseRef && p.status !== 'CANCELADO')
+      .sort((a, b) => (a.numeroJogo || 0) - (b.numeroJogo || 0));
+
+    const todosEncerrados =
+      jogosDaFase.length > 0 && jogosDaFase.every((p) => p.status === 'ENCERRADO' || p.status === 'WO');
+    if (!todosEncerrados) return;
+
+    const perdedores = jogosDaFase
+      .map((j) => {
+        const venceuA =
+          j.vencedorEscolaId === j.escolaAId || (!j.vencedorEscolaId && j.placarA > j.placarB);
+        const venceuB =
+          j.vencedorEscolaId === j.escolaBId || (!j.vencedorEscolaId && j.placarB > j.placarA);
+        if (!venceuA && !venceuB) return null;
+
+        const perdeuA = venceuB;
+        const id = perdeuA ? j.escolaAId : j.escolaBId;
+        const nome = perdeuA ? j.escolaANome : j.escolaBNome;
+        const sigla = (perdeuA ? j.escolaASigla : j.escolaBSigla) || nome;
+        const pro = perdeuA ? j.placarA : j.placarB;
+        const contra = perdeuA ? j.placarB : j.placarA;
+        const pen = parsePenaltis(j.detalhesPlacar);
+
+        return {
+          id,
+          nome,
+          sigla,
+          perdeuWO: j.status === 'WO',
+          decididoPenaltis: Boolean(pen),
+          saldo: pro - contra,
+          pro,
+          numeroJogo: j.numeroJogo || 999,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x))
+      .sort((a, b) => {
+        if (a.perdeuWO !== b.perdeuWO) return a.perdeuWO ? 1 : -1;
+        if (a.decididoPenaltis !== b.decididoPenaltis) return a.decididoPenaltis ? -1 : 1;
+        if (b.saldo !== a.saldo) return b.saldo - a.saldo;
+        if (b.pro !== a.pro) return b.pro - a.pro;
+        return a.numeroJogo - b.numeroJogo;
+      });
+
+    // Coleta placeholders dessa fase ordenados por rank
+    const slotsMP: { tag: string; rank: number; jogoAdv: number | null }[] = [];
+    partidasCategoria.forEach((p) => {
+      const checkLado = (tag: string, advId: string) => {
+        const m = tag.match(new RegExp(`^TBD_MELHOR_PERD_${faseRef}_(\\d+)$`, 'i'));
+        if (!m) return;
+        const mAdv = advId.match(/^TBD_VENCEDOR[_\s]J(\d+)$/i);
+        const jogoAdv = mAdv ? parseInt(mAdv[1], 10) : null;
+        slotsMP.push({ tag, rank: parseInt(m[1], 10), jogoAdv });
+      };
+      if (p.escolaAId) checkLado(p.escolaAId, p.escolaBId || '');
+      if (p.escolaBId) checkLado(p.escolaBId, p.escolaAId || '');
+    });
+
+    const unicos = Array.from(new Map(slotsMP.map((s) => [s.tag, s])).values()).sort((a, b) => a.rank - b.rank);
+    const qualificados = perdedores.slice(0, unicos.length);
+    if (qualificados.length === 0) return;
+
+    // Busca permutação sem rematch imediato (ex.: quem perdeu no J75 não enfrenta o vencedor do J75)
+    let melhorPerm = qualificados;
+    const permutar = (arr: typeof qualificados): (typeof qualificados)[] => {
+      if (arr.length <= 1) return [arr];
+      const out: (typeof qualificados)[] = [];
+      for (let i = 0; i < arr.length; i++) {
+        const resto = [...arr.slice(0, i), ...arr.slice(i + 1)];
+        for (const sub of permutar(resto)) {
+          out.push([arr[i], ...sub]);
+        }
+      }
+      return out;
+    };
+
+    if (qualificados.length <= 4) {
+      const perms = permutar(qualificados);
+      const semRematch = perms.find((perm) =>
+        unicos.every((slot, idx) => !perm[idx] || slot.jogoAdv === null || perm[idx].numeroJogo !== slot.jogoAdv)
+      );
+      if (semRematch) melhorPerm = semRematch;
+    }
+
+    unicos.forEach((slot, idx) => {
+      const escolha = melhorPerm[idx];
+      if (escolha) {
+        repescagemResolvida.set(slot.tag.toUpperCase(), {
+          id: escolha.id,
+          nome: escolha.nome,
+          sigla: escolha.sigla,
+        });
+      }
+    });
+  });
+
   const resolverSlot = (tbdId: string): { id: string; nome: string; sigla: string } | null => {
     if (!tbdId || !tbdId.startsWith('TBD_')) return null;
+
+    if (repescagemResolvida.has(tbdId.toUpperCase())) {
+      return repescagemResolvida.get(tbdId.toUpperCase())!;
+    }
 
     // TBD_1_Grupo A ou TBD_2_Grupo B
     const mGrupo = tbdId.match(/^TBD_(\d+)_(.+)$/);
