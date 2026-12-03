@@ -541,6 +541,23 @@ export function PainelTabelasChaveamentoPublico({
                         <div className="flex items-stretch gap-6 min-w-max">
                           {fasesCols.map((col, colIdx) => {
                             const isFinalCol = col.fase === 'FINAL';
+                            const proxCol = colIdx < fasesCols.length - 1 ? fasesCols[colIdx + 1] : null;
+                            const gruposPorAlvo =
+                              proxCol && col.jogos.length <= proxCol.jogos.length
+                                ? (() => {
+                                    const buckets = proxCol.jogos.map(() => [] as typeof col.jogos);
+                                    col.jogos.forEach((orig, idx) => {
+                                      const refTag = orig.numeroJogo ? `TBD_VENCEDOR_J${orig.numeroJogo}` : null;
+                                      let tIdx = refTag
+                                        ? proxCol.jogos.findIndex((t) => t.escolaAId === refTag || t.escolaBId === refTag)
+                                        : -1;
+                                      if (tIdx === -1) tIdx = Math.min(idx, proxCol.jogos.length - 1);
+                                      buckets[tIdx].push(orig);
+                                    });
+                                    return buckets;
+                                  })()
+                                : null;
+
                             return (
                               <div key={col.fase} className="w-[245px] flex flex-col">
                                 {/* Pill de Fase */}
@@ -552,30 +569,52 @@ export function PainelTabelasChaveamentoPublico({
 
                                 {/* Cards centralizados com conectores */}
                                 <div className="flex-1 flex flex-col justify-around gap-5">
-                                  {col.jogos.map((jogo) => (
-                                    <div key={jogo.id} className="relative">
-                                      {isFinalCol && (
-                                        <div className="flex justify-center mb-2">
-                                          <Trophy className="w-5 h-5 text-[#0B4F35]" />
+                                  {gruposPorAlvo
+                                    ? gruposPorAlvo.map((bucket, bIdx) => (
+                                        <div key={`slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-3">
+                                          {bucket.map((jogo) => (
+                                            <div key={jogo.id} className="relative">
+                                              {renderCardBracketFifa(jogo, isFinalCol)}
+                                              {colIdx < fasesCols.length - 1 && (
+                                                <span
+                                                  aria-hidden="true"
+                                                  className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
+                                                />
+                                              )}
+                                              {colIdx > 0 && (
+                                                <span
+                                                  aria-hidden="true"
+                                                  className="hidden sm:block absolute top-1/2 -left-3 w-3 h-px bg-[#C5D3CA]"
+                                                />
+                                              )}
+                                            </div>
+                                          ))}
                                         </div>
-                                      )}
-                                      {renderCardBracketFifa(jogo, isFinalCol)}
-                                      {/* Conector horizontal à direita */}
-                                      {colIdx < fasesCols.length - 1 && (
-                                        <span
-                                          aria-hidden="true"
-                                          className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
-                                        />
-                                      )}
-                                      {/* Conector horizontal à esquerda */}
-                                      {colIdx > 0 && (
-                                        <span
-                                          aria-hidden="true"
-                                          className="hidden sm:block absolute top-1/2 -left-3 w-3 h-px bg-[#C5D3CA]"
-                                        />
-                                      )}
-                                    </div>
-                                  ))}
+                                      ))
+                                    : col.jogos.map((jogo) => (
+                                        <div key={jogo.id} className="relative">
+                                          {isFinalCol && (
+                                            <div className="flex justify-center mb-2">
+                                              <Trophy className="w-5 h-5 text-[#0B4F35]" />
+                                            </div>
+                                          )}
+                                          {renderCardBracketFifa(jogo, isFinalCol)}
+                                          {/* Conector horizontal à direita */}
+                                          {colIdx < fasesCols.length - 1 && (
+                                            <span
+                                              aria-hidden="true"
+                                              className="hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]"
+                                            />
+                                          )}
+                                          {/* Conector horizontal à esquerda */}
+                                          {colIdx > 0 && (
+                                            <span
+                                              aria-hidden="true"
+                                              className="hidden sm:block absolute top-1/2 -left-3 w-3 h-px bg-[#C5D3CA]"
+                                            />
+                                          )}
+                                        </div>
+                                      ))}
                                 </div>
                               </div>
                             );

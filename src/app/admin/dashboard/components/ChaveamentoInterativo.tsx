@@ -2238,6 +2238,26 @@ export function ChaveamentoInterativo({
               <div className="flex items-stretch min-w-max">
                 {fasesMataMata.map((col, colIdx) => {
                   const temProxima = colIdx < fasesMataMata.length - 1;
+                  const proxCol = temProxima ? fasesMataMata[colIdx + 1] : null;
+                  const alinharPorAlvo = Boolean(proxCol && col.jogos.length <= proxCol.jogos.length);
+
+                  const gruposPorAlvo: PartidaEventoItem[][] | null = alinharPorAlvo && proxCol
+                    ? (() => {
+                        const buckets: PartidaEventoItem[][] = proxCol.jogos.map(() => []);
+                        col.jogos.forEach((orig, idx) => {
+                          const refTag = orig.numeroJogo ? `TBD_VENCEDOR_J${orig.numeroJogo}` : null;
+                          let tIdx = refTag
+                            ? proxCol.jogos.findIndex((t) => t.escolaAId === refTag || t.escolaBId === refTag)
+                            : -1;
+                          if (tIdx === -1) {
+                            tIdx = Math.min(idx, proxCol.jogos.length - 1);
+                          }
+                          buckets[tIdx].push(orig);
+                        });
+                        return buckets;
+                      })()
+                    : null;
+
                   return (
                     <React.Fragment key={col.fase}>
                       <div className="w-76 shrink-0 flex flex-col gap-3">
@@ -2250,15 +2270,23 @@ export function ChaveamentoInterativo({
                           </span>
                         </div>
                         <div className="flex-1 flex flex-col justify-around gap-4">
-                          {col.jogos.map((p) => renderCardChaveamento(p, col.fase === 'FINAL'))}
+                          {gruposPorAlvo
+                            ? gruposPorAlvo.map((bucket, bIdx) => (
+                                <div key={`slot-${bIdx}`} className="flex-1 flex flex-col justify-center gap-3">
+                                  {bucket.map((p) => renderCardChaveamento(p, col.fase === 'FINAL'))}
+                                </div>
+                              ))
+                            : col.jogos.map((p) => renderCardChaveamento(p, col.fase === 'FINAL'))}
                         </div>
                       </div>
 
-                      {/* Conectores gráficos entre fases (alinhados aos confrontos reais: par ou linha direta) */}
-                      {temProxima && (() => {
-                        const proxCol = fasesMataMata[colIdx + 1];
+                      {/* Conectores gráficos entre fases (alinhados aos confrontos reais: par, linha direta ou vazio) */}
+                      {temProxima && proxCol && (() => {
                         const numAlvos = Math.max(1, proxCol.jogos.length);
                         const contarOrigensParaAlvo = (alvo: PartidaEventoItem, aIdx: number) => {
+                          if (gruposPorAlvo) {
+                            return gruposPorAlvo[aIdx]?.length || 0;
+                          }
                           const refs = [alvo.escolaAId, alvo.escolaBId].filter((id) =>
                             typeof id === 'string' && /^TBD_VENCEDOR_J\d+$/i.test(id)
                           );
@@ -2278,7 +2306,7 @@ export function ChaveamentoInterativo({
                               const ehPar = qtdOrigens >= 2;
                               return (
                                 <div key={alvo.id || cIdx} className="flex-1 flex items-center">
-                                  {ehPar ? (
+                                  {qtdOrigens === 0 ? null : ehPar ? (
                                     <>
                                       <div className="w-5 h-1/2 border-r-2 border-t-2 border-b-2 border-slate-300 rounded-r-lg" />
                                       <div className="w-5 border-t-2 border-slate-300" />

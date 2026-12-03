@@ -884,7 +884,7 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
     return { grupos: [{ nome: 'Final Direta', participantes: emb }], partidas };
   }
 
-  // --- MODO B: MATA-MATA DIRETO (Eliminatória Simples com BYEs balanceados) ---
+  // --- MODO B: MATA-MATA DIRETO (Eliminatória Simples de cima para baixo) ---
   if (formato === 'MATA_MATA') {
     const embBruto = embaralharComSeed(participantes, seed);
     const n = embBruto.length;
@@ -892,108 +892,113 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
     while (potencia < n) potencia *= 2;
     const totalByes = potencia - n;
     const numSlotsPrimeiraRodada = potencia / 2;
-
-    // Separa equipes da mesma escola (ex.: Equipe 1 e Equipe 2) em metades opostas quando possível
-    const emb: ParticipanteChaveamento[] = [];
-    const metadeSuperior: ParticipanteChaveamento[] = [];
-    const metadeInferior: ParticipanteChaveamento[] = [];
-    const contagemEscola = new Map<string, number>();
-    for (const p of embBruto) {
-      const idx = contagemEscola.get(p.escolaId) || 0;
-      contagemEscola.set(p.escolaId, idx + 1);
-      if (idx % 2 === 0 && metadeSuperior.length <= metadeInferior.length) {
-        metadeSuperior.push(p);
-      } else if (idx % 2 === 1 && metadeInferior.length < Math.ceil(n / 2)) {
-        metadeInferior.push(p);
-      } else if (metadeSuperior.length <= metadeInferior.length) {
-        metadeSuperior.push(p);
-      } else {
-        metadeInferior.push(p);
-      }
-    }
-    const maxLen = Math.max(metadeSuperior.length, metadeInferior.length);
-    for (let i = 0; i < maxLen; i++) {
-      if (metadeSuperior[i]) emb.push(metadeSuperior[i]);
-      if (metadeInferior[i]) emb.push(metadeInferior[i]);
-    }
+    const numJogosPrimeiraFase = Math.max(0, n - numSlotsPrimeiraRodada);
 
     const faseInicial =
       potencia === 16 ? 'OITAVAS' : potencia === 8 ? 'QUARTAS' : potencia === 4 ? 'SEMIFINAL' : 'FINAL';
 
-    // Ordem balanceada de distribuição de BYEs nos slots da 2ª fase (seeding padrão de chaveamento)
-    const gerarOrdemBalanceada = (qtdSlots: number): number[] => {
-      let seedsAtSlots = [0];
-      while (seedsAtSlots.length < qtdSlots) {
-        const proxTam = seedsAtSlots.length * 2;
-        const prox: number[] = [];
-        seedsAtSlots.forEach((s, idx) => {
-          const comp = proxTam - 1 - s;
-          if (idx % 2 === 0) {
-            prox.push(s, comp);
-          } else {
-            prox.push(comp, s);
-          }
-        });
-        seedsAtSlots = prox;
-      }
-      const slotPorSeed = new Array<number>(seedsAtSlots.length);
-      seedsAtSlots.forEach((seedIdx, slotIdx) => {
-        slotPorSeed[seedIdx] = slotIdx;
+    // Distribui jogos preliminares de cima para baixo nos confrontos da 2ª fase
+    // (ex.: em 10 equipes -> J1 vai para Q1 e J2 vai para Q2, descendo para Q3 e Q4)
+    const ordemPrelimTopDown: number[] = [];
+    const qtdConfrontos2Fase = Math.max(1, Math.floor(numSlotsPrimeiraRodada / 2));
+    for (let q = 0; q < qtdConfrontos2Fase; q++) {
+      const slotInferior = 2 * q + 1;
+      if (slotInferior < numSlotsPrimeiraRodada) ordemPrelimTopDown.push(slotInferior);
+    }
+    for (let q = 0; q < qtdConfrontos2Fase; q++) {
+      const slotSuperior = 2 * q;
+      if (slotSuperior < numSlotsPrimeiraRodada) ordemPrelimTopDown.push(slotSuperior);
+    }
+    const slotsPrelimSet = new Set(ordemPrelimTopDown.slice(0, numJogosPrimeiraFase));
+
+    // Capacidade exata da metade superior e metade inferior (para separar equipes da mesma escola)
+    const metadeSlots = Math.ceil(numSlotsPrimeiraRodada / 2);
+    let capTop = 0;
+    let capBot = 0;
+    for (let s = 0; s < numSlotsPrimeiraRodada; s++) {
+      const qtdNoSlot = slotsPrelimSet.has(s) ? 2 : 1;
+      if (s < metadeSlots) capTop += qtdNoSlot;
+      else capBot += qtdNoSlot;
+    }
+
+    const porEscola = new Map<string, ParticipanteChaveamento[]>();
+    for (const p of embBruto) {
+      if (!porEscola.has(p.escolaId)) porEscola.set(p.escolaId, []);
+      porEscola.get(p.escolaId)!.push(p);
+    }
+
+    const poolTop: ParticipanteChaveamento[] = [];
+    const poolBot: ParticipanteChaveamento[] = [];
+    const multiTeams: ParticipanteChaveamento[][] = [];
+    const singleTeams: ParticipanteChaveamento[] = [];
+    porEscola.forEach((lista) => {
+      if (lista.length > 1) multiTeams.push(lista);
+      else singleTeams.push(lista[0]);
+    });
+
+    // Coloca equipes da mesma escola em lados opostos sempre que houver vaga
+    for (const lista of multiTeams) {
+      lista.forEach((p, idx) => {
+        if (idx % 2 === 0 && poolTop.length < capTop) poolTop.push(p);
+        else if (poolBot.length < capBot) poolBot.push(p);
+        else poolTop.push(p);
       });
-      return slotPorSeed;
-    };
-
-    const ordemSlots = gerarOrdemBalanceada(numSlotsPrimeiraRodada);
-    const slotsByeSet = new Set(ordemSlots.slice(0, totalByes));
-
-    // Os primeiros `totalByes` ocupam os slots balanceados de BYE; os demais jogam a 1ª fase
-    const cabecasComBye = emb.slice(0, totalByes);
-    const jogamPrimeiraFase = emb.slice(totalByes);
+    }
+    for (const p of singleTeams) {
+      if (poolTop.length < capTop) poolTop.push(p);
+      else poolBot.push(p);
+    }
 
     const vencedoresSlots: { id?: string; label: string; participante?: ParticipanteChaveamento }[] = new Array(
       numSlotsPrimeiraRodada
     );
+    const emb: ParticipanteChaveamento[] = [];
     const jogosSemifinalInicial: number[] = [];
 
-    // Preenche BYEs nos slots balanceados
-    let idxBye = 0;
-    for (const slotIdx of ordemSlots) {
-      if (slotsByeSet.has(slotIdx) && idxBye < cabecasComBye.length) {
-        const p = cabecasComBye[idxBye++];
+    let idxTop = 0;
+    let idxBot = 0;
+    const pegarProximoDaMetade = (s: number): ParticipanteChaveamento | undefined => {
+      if (s < metadeSlots) {
+        return idxTop < poolTop.length ? poolTop[idxTop++] : poolBot[idxBot++];
+      }
+      return idxBot < poolBot.length ? poolBot[idxBot++] : poolTop[idxTop++];
+    };
+
+    for (let slotIdx = 0; slotIdx < numSlotsPrimeiraRodada; slotIdx++) {
+      if (slotsPrelimSet.has(slotIdx)) {
+        const a = pegarProximoDaMetade(slotIdx);
+        const b = pegarProximoDaMetade(slotIdx);
+        if (!a || !b) continue;
+        emb.push(a, b);
+        const { horario, local } = proximoSlot();
+        const jNum = numJogo++;
+        if (faseInicial === 'SEMIFINAL') jogosSemifinalInicial.push(jNum);
+        partidas.push({
+          numeroJogo: jNum,
+          modalidadeCodigo,
+          modalidadeNome,
+          categoria,
+          sexo,
+          fase: faseInicial,
+          grupo: null,
+          dataEvento,
+          horario,
+          local,
+          escolaAId: a.id,
+          escolaANome: a.nome,
+          escolaASigla: a.sigla,
+          escolaBId: b.id,
+          escolaBNome: b.nome,
+          escolaBSigla: b.sigla,
+          observacao: `Eliminatória Direta — Jogo ${jNum}`,
+        });
+        vencedoresSlots[slotIdx] = { id: `TBD_VENCEDOR_J${jNum}`, label: `Vencedor J${jNum}` };
+      } else {
+        const p = pegarProximoDaMetade(slotIdx);
+        if (!p) continue;
+        emb.push(p);
         vencedoresSlots[slotIdx] = { label: p.sigla, participante: p };
       }
-    }
-
-    // Cria confrontos reais da 1ª fase na ordem top-to-bottom dos slots restantes
-    let idxJog = 0;
-    for (let slotIdx = 0; slotIdx < numSlotsPrimeiraRodada; slotIdx++) {
-      if (vencedoresSlots[slotIdx]) continue;
-      const a = jogamPrimeiraFase[idxJog++];
-      const b = jogamPrimeiraFase[idxJog++];
-      if (!a || !b) continue;
-      const { horario, local } = proximoSlot();
-      const jNum = numJogo++;
-      if (faseInicial === 'SEMIFINAL') jogosSemifinalInicial.push(jNum);
-      partidas.push({
-        numeroJogo: jNum,
-        modalidadeCodigo,
-        modalidadeNome,
-        categoria,
-        sexo,
-        fase: faseInicial,
-        grupo: null,
-        dataEvento,
-        horario,
-        local,
-        escolaAId: a.id,
-        escolaANome: a.nome,
-        escolaASigla: a.sigla,
-        escolaBId: b.id,
-        escolaBNome: b.nome,
-        escolaBSigla: b.sigla,
-        observacao: `Eliminatória Direta — Jogo ${jNum}`,
-      });
-      vencedoresSlots[slotIdx] = { id: `TBD_VENCEDOR_J${jNum}`, label: `Vencedor J${jNum}` };
     }
 
     if (faseInicial === 'SEMIFINAL' && incluirTerceiroLugar && jogosSemifinalInicial.length === 2) {
