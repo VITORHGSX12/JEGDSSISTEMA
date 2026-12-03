@@ -27,6 +27,7 @@ import {
 import { EventosApi, CATEGORIAS_EVENTOS } from '@/lib/eventos-service';
 import {
   auditarCategoriaParaChaveamento,
+  descreverEstruturaMataMata,
   gerarSeedAuditavel,
   gerarChaveamentoColetivoOuTenisMesa,
   gerarBalizamentoAtletismo,
@@ -41,6 +42,7 @@ import {
   FaseAtletismo,
   EstruturaXadrez,
   FinalizacaoCampeonato,
+  SubModeloMataMata,
 } from '@/lib/chaveamento-service';
 import { gerarPdfChaveamentoOficial, gerarPdfChaveamentoVisual } from '@/lib/pdf/tabela-jogos';
 import { JegdStorage } from '@/lib/storage';
@@ -100,6 +102,7 @@ export function PainelChaveamentoOficial({
   const [categoria, setCategoria] = useState('INFANTIL');
   const [sexo, setSexo] = useState('MASCULINO');
   const [modelo, setModelo] = useState<ModeloEscolha>('MATA_MATA');
+  const [subModeloMataMata, setSubModeloMataMata] = useState<SubModeloMataMata>('LADOS_OPOSTOS');
   const [incluirTerceiroLugar, setIncluirTerceiroLugar] = useState(true);
   const [dataEvento, setDataEvento] = useState(hojeIso);
   const [horaInicio, setHoraInicio] = useState('08:30');
@@ -255,6 +258,7 @@ export function PainelChaveamentoOficial({
         categoria,
         sexo,
         formato: formatoColetivo,
+        subModeloMataMata,
         seed: novaSeed,
         dataEvento,
         horaInicio,
@@ -263,7 +267,10 @@ export function PainelChaveamentoOficial({
         numeroJogoInicial: maxNumExistente + 1,
         incluirTerceiroLugar,
       });
-      estruturaPayload = { grupos: gerado.grupos };
+      estruturaPayload = {
+        grupos: gerado.grupos,
+        ...(gerado.layoutMataMata ? { layoutMataMata: gerado.layoutMataMata } : {}),
+      };
       partidasGeradas = gerado.partidas;
     }
 
@@ -318,6 +325,13 @@ export function PainelChaveamentoOficial({
       return;
     }
 
+    const subModeloSalvo: SubModeloMataMata =
+      estrutura?.layoutMataMata === 'QUARTAS_REPESCAGEM' ||
+      estrutura?.layoutMataMata === 'PADRAO_BYE' ||
+      estrutura?.layoutMataMata === 'LADOS_OPOSTOS'
+        ? estrutura.layoutMataMata
+        : 'LADOS_OPOSTOS';
+
     const novaSeed = gerarSeedAuditavel();
     const maxNumExistente = partidas.reduce((max, p) => Math.max(max, p.numeroJogo || 0), 0);
     const gerado = gerarChaveamentoColetivoOuTenisMesa({
@@ -327,6 +341,7 @@ export function PainelChaveamentoOficial({
       categoria: ch.categoria,
       sexo: ch.sexo,
       formato: ch.formato as any,
+      subModeloMataMata: subModeloSalvo,
       seed: novaSeed,
       dataEvento: hojeIso,
       horaInicio,
@@ -350,7 +365,10 @@ export function PainelChaveamentoOficial({
         status: 'RASCUNHO',
         criadoPor: ch.criadoPor,
         auditoriaJson: ch.auditoriaJson,
-        estruturaJson: JSON.stringify({ grupos: gerado.grupos }),
+        estruturaJson: JSON.stringify({
+          grupos: gerado.grupos,
+          ...(gerado.layoutMataMata ? { layoutMataMata: gerado.layoutMataMata } : {}),
+        }),
         partidas: gerado.partidas,
       });
       await onAtualizado();
@@ -1443,6 +1461,67 @@ export function PainelChaveamentoOficial({
                       <p className="text-[10px] text-slate-400">Grupos e semifinais</p>
                     </div>
                   </button>
+                </div>
+              )}
+
+              {/* Seletor do Formato do Mata-Mata (Lados Opostos, 3 Quartas + Repescagem ou BYE Tradicional) */}
+              {modObj.codigo !== 'atletismo' && modelo === 'MATA_MATA' && participantesAtivos.length >= 4 && (
+                <div className="rounded-xl bg-[#F4F6F8] border border-slate-200/80 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-[#0F2540]">
+                      Distribuição das Chaves ({participantesAtivos.length} equipes)
+                    </span>
+                    <span className="text-[10px] font-semibold text-[#087A5B]">
+                      Escolha antes de gerar
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {(
+                      [
+                        {
+                          id: 'LADOS_OPOSTOS',
+                          badge: 'Sem repescagem',
+                        },
+                        {
+                          id: 'QUARTAS_REPESCAGEM',
+                          badge: '3 Quartas + 1 MP',
+                        },
+                        {
+                          id: 'PADRAO_BYE',
+                          badge: 'BYE clássico',
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const info = descreverEstruturaMataMata(participantesAtivos.length, opt.id);
+                      const ativo = subModeloMataMata === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSubModeloMataMata(opt.id)}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer space-y-1 ${
+                            ativo
+                              ? 'bg-white border-[#00A878] ring-1 ring-[#00A878]/30 shadow-2xs'
+                              : 'bg-white/70 border-slate-200 hover:bg-white'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-bold text-[#0F2540]">{info.titulo}</span>
+                            <span
+                              className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase shrink-0 ${
+                                ativo
+                                  ? 'bg-[#E8F7F1] text-[#087A5B]'
+                                  : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {opt.badge}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-500 leading-snug">{info.resumo}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 

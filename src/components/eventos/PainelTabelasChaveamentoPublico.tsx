@@ -510,6 +510,36 @@ export function PainelTabelasChaveamentoPublico({
               })).filter((col) => col.jogos.length > 0);
               const analiseByesComp = analisarByesMataMata(fasesCols);
               const jogoTerceiro = comp.mataMata.find((p) => p.fase === 'TERCEIRO_LUGAR') || null;
+              const jogoFinalComp = comp.mataMata.find((p) => p.fase === 'FINAL') || null;
+              const ladosOpostosComp = (() => {
+                const temEsq = comp.mataMata.some((p) => p.grupo === 'Lado Esquerdo');
+                const temDir = comp.mataMata.some((p) => p.grupo === 'Lado Direito');
+                if (!temEsq || !temDir || !jogoFinalComp) return null;
+
+                const fasesBase = ORDEM_FASES.filter((f) => f !== 'FINAL');
+                const fasesEsq = fasesBase
+                  .map((fase) => ({
+                    fase,
+                    label: FASES_LABEL[fase] || fase,
+                    jogos: comp.mataMata.filter((p) => p.fase === fase && p.grupo === 'Lado Esquerdo'),
+                  }))
+                  .filter((col) => col.jogos.length > 0);
+                const fasesDir = fasesBase
+                  .map((fase) => ({
+                    fase,
+                    label: FASES_LABEL[fase] || fase,
+                    jogos: comp.mataMata.filter((p) => p.fase === fase && p.grupo === 'Lado Direito'),
+                  }))
+                  .filter((col) => col.jogos.length > 0);
+                if (fasesEsq.length === 0 || fasesDir.length === 0) return null;
+
+                return {
+                  fasesEsq,
+                  fasesDir,
+                  analiseEsq: analisarByesMataMata(fasesEsq),
+                  analiseDir: analisarByesMataMata(fasesDir),
+                };
+              })();
 
               const faseBadge = temMataMata && temTabelas
                 ? 'Grupos + Eliminatória'
@@ -581,8 +611,145 @@ export function PainelTabelasChaveamentoPublico({
                     {/* CONTEÚDO: CHAVEAMENTO VISUAL FIFA/NCAA */}
                     {subAtiva === 'CHAVEAMENTO' && temMataMata && (
                       <div className="p-4 sm:p-6 bg-[#F7F9F8] overflow-x-auto">
-                        <div className="flex items-stretch gap-6 min-w-max">
-                          {fasesCols.map((col, colIdx) => {
+                        {ladosOpostosComp && jogoFinalComp ? (
+                          <div className="space-y-4">
+                            <div className="flex items-center justify-between gap-3 flex-wrap">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0B4F35] bg-[#E9EFEA] border border-[#C5D3CA] px-3 py-1 rounded-full">
+                                Chaveamento em Lados Opostos · Lado Esquerdo → Final ← Lado Direito
+                              </span>
+                            </div>
+                            <div className="flex items-stretch gap-6 min-w-max">
+                              {(() => {
+                                const renderColunaSide = (
+                                  fasesSide: typeof ladosOpostosComp.fasesEsq,
+                                  analiseSide: typeof ladosOpostosComp.analiseEsq,
+                                  colIdx: number,
+                                  direcao: 'ESQ' | 'DIR'
+                                ) => {
+                                  const col = fasesSide[colIdx];
+                                  const proxCol =
+                                    colIdx < fasesSide.length - 1
+                                      ? fasesSide[colIdx + 1]
+                                      : { fase: 'FINAL', label: 'Final', jogos: [jogoFinalComp] };
+                                  const temByesNaPrimeira = colIdx === 0 && analiseSide.totalByesPrimeiraFase > 0;
+                                  const byeIdsCol =
+                                    colIdx === 1 && analiseSide.totalByesPrimeiraFase > 0
+                                      ? analiseSide.byeIdsSegundaFase
+                                      : undefined;
+                                  const gruposPorAlvo =
+                                    !temByesNaPrimeira && col.jogos.length < proxCol.jogos.length * 2
+                                      ? (() => {
+                                          const buckets = proxCol.jogos.map(() => [] as typeof col.jogos);
+                                          col.jogos.forEach((orig, idx) => {
+                                            const refTag = orig.numeroJogo ? `TBD_VENCEDOR_J${orig.numeroJogo}` : null;
+                                            let tIdx = refTag
+                                              ? proxCol.jogos.findIndex((t) => t.escolaAId === refTag || t.escolaBId === refTag)
+                                              : -1;
+                                            if (tIdx === -1) tIdx = Math.min(idx, proxCol.jogos.length - 1);
+                                            buckets[tIdx].push(orig);
+                                          });
+                                          return buckets;
+                                        })()
+                                      : null;
+                                  const connClass =
+                                    direcao === 'ESQ'
+                                      ? 'hidden sm:block absolute top-1/2 -right-6 w-6 h-px bg-[#C5D3CA]'
+                                      : 'hidden sm:block absolute top-1/2 -left-6 w-6 h-px bg-[#C5D3CA]';
+
+                                  return (
+                                    <div key={`${direcao}-${col.fase}`} className="w-[230px] flex flex-col">
+                                      <div className="mb-4 px-3 py-1.5 rounded-lg bg-[#E9EFEA] flex items-center justify-between gap-2">
+                                        <span className="text-xs font-bold text-[#17221D]">{col.label}</span>
+                                        <span className="text-[10px] font-semibold text-slate-500">
+                                          {temByesNaPrimeira
+                                            ? `${col.jogos.length} jogo(s) · ${analiseSide.totalByesPrimeiraFase} BYE`
+                                            : `${col.jogos.length} jogo(s)`}
+                                        </span>
+                                      </div>
+
+                                      <div className="flex-1 flex flex-col justify-around gap-5">
+                                        {temByesNaPrimeira
+                                          ? analiseSide.entradasPrimeiraFasePorAlvo.map((entradas, bIdx) => (
+                                              <div key={`bye-slot-${direcao}-${bIdx}`} className="flex-1 flex flex-col justify-center gap-2">
+                                                {entradas.map((ent, eIdx) =>
+                                                  ent.tipo === 'JOGO' ? (
+                                                    <div key={ent.partida.id} className="relative">
+                                                      {renderCardBracketFifa(ent.partida, false)}
+                                                      <span aria-hidden="true" className={connClass} />
+                                                    </div>
+                                                  ) : (
+                                                    <div key={`bye-${direcao}-${bIdx}-${eIdx}-${ent.escolaId}`} className="relative">
+                                                      {renderCardByePublico(ent, `card-bye-${direcao}-${bIdx}-${eIdx}-${ent.escolaId}`)}
+                                                      <span aria-hidden="true" className={connClass} />
+                                                    </div>
+                                                  )
+                                                )}
+                                              </div>
+                                            ))
+                                          : gruposPorAlvo
+                                          ? gruposPorAlvo.map((bucket, bIdx) => (
+                                              <div key={`slot-${direcao}-${bIdx}`} className="flex-1 flex flex-col justify-center gap-3">
+                                                {bucket.map((jogo) => (
+                                                  <div key={jogo.id} className="relative">
+                                                    {renderCardBracketFifa(jogo, false, byeIdsCol)}
+                                                    <span aria-hidden="true" className={connClass} />
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            ))
+                                          : col.jogos.map((jogo) => (
+                                              <div key={jogo.id} className="relative">
+                                                {renderCardBracketFifa(jogo, false, byeIdsCol)}
+                                                <span aria-hidden="true" className={connClass} />
+                                              </div>
+                                            ))}
+                                      </div>
+                                    </div>
+                                  );
+                                };
+
+                                return (
+                                  <>
+                                    {ladosOpostosComp.fasesEsq.map((_, colIdx) =>
+                                      renderColunaSide(ladosOpostosComp.fasesEsq, ladosOpostosComp.analiseEsq, colIdx, 'ESQ')
+                                    )}
+
+                                    {/* Centro: Grande Final + 3º Lugar */}
+                                    <div className="w-[240px] flex flex-col justify-center gap-6">
+                                      <div>
+                                        <div className="mb-3 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center gap-1.5">
+                                          <Trophy className="w-3.5 h-3.5 text-amber-600" />
+                                          <span className="text-xs font-bold text-[#17221D] uppercase">Grande Final</span>
+                                        </div>
+                                        {renderCardBracketFifa(jogoFinalComp, true)}
+                                      </div>
+
+                                      {jogoTerceiro && (
+                                        <div className="pt-4 border-t border-dashed border-[#C5D3CA] space-y-2.5">
+                                          <div className="px-3 py-1 rounded-lg bg-[#E9EFEA] text-center">
+                                            <span className="text-[11px] font-bold text-slate-600 uppercase">
+                                              Disputa de 3º Lugar
+                                            </span>
+                                          </div>
+                                          {renderCardBracketFifa(jogoTerceiro, false)}
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {[...ladosOpostosComp.fasesDir.keys()]
+                                      .reverse()
+                                      .map((colIdx) =>
+                                        renderColunaSide(ladosOpostosComp.fasesDir, ladosOpostosComp.analiseDir, colIdx, 'DIR')
+                                      )}
+                                  </>
+                                );
+                              })()}
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex items-stretch gap-6 min-w-max">
+                              {fasesCols.map((col, colIdx) => {
                             const isFinalCol = col.fase === 'FINAL';
                             const proxCol = colIdx < fasesCols.length - 1 ? fasesCols[colIdx + 1] : null;
                             const temByesNaPrimeira = colIdx === 0 && analiseByesComp.totalByesPrimeiraFase > 0;
@@ -710,6 +877,8 @@ export function PainelTabelasChaveamentoPublico({
                               {renderCardBracketFifa(jogoTerceiro, false)}
                             </div>
                           </div>
+                        )}
+                          </>
                         )}
                       </div>
                     )}

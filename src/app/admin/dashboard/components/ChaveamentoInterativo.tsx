@@ -255,6 +255,38 @@ export function ChaveamentoInterativo({
 
   const analiseByes = useMemo(() => analisarByesMataMata(fasesMataMata), [fasesMataMata]);
 
+  const ladosOpostos = useMemo(() => {
+    const temEsq = partidasOrdenadas.some((p) => p.grupo === 'Lado Esquerdo');
+    const temDir = partidasOrdenadas.some((p) => p.grupo === 'Lado Direito');
+    if (!temEsq || !temDir) return null;
+
+    const fasesBase = ORDEM_FASES_ELIMINATORIAS.filter((f) => f !== 'FINAL');
+    const fasesEsq = fasesBase
+      .map((fase) => ({
+        fase,
+        label: FASES_LABEL[fase] || fase,
+        jogos: partidasOrdenadas.filter((p) => p.fase === fase && p.grupo === 'Lado Esquerdo'),
+      }))
+      .filter((col) => col.jogos.length > 0);
+
+    const fasesDir = fasesBase
+      .map((fase) => ({
+        fase,
+        label: FASES_LABEL[fase] || fase,
+        jogos: partidasOrdenadas.filter((p) => p.fase === fase && p.grupo === 'Lado Direito'),
+      }))
+      .filter((col) => col.jogos.length > 0);
+
+    if (fasesEsq.length === 0 || fasesDir.length === 0) return null;
+
+    return {
+      fasesEsq,
+      fasesDir,
+      analiseEsq: analisarByesMataMata(fasesEsq),
+      analiseDir: analisarByesMataMata(fasesDir),
+    };
+  }, [partidasOrdenadas]);
+
   const jogoTerceiroLugar = useMemo(
     () => partidasOrdenadas.find((p) => p.fase === 'TERCEIRO_LUGAR') || null,
     [partidasOrdenadas]
@@ -2280,6 +2312,198 @@ export function ChaveamentoInterativo({
                 </button>
                 .
               </p>
+            </div>
+          ) : ladosOpostos ? (
+            <div className="rounded-2xl bg-[#F4F6F8] p-4 sm:p-6 overflow-x-auto space-y-4">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#087A5B] bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+                  Chaveamento em Lados Opostos · Lado Esquerdo → Grande Final ← Lado Direito
+                </span>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  As duas chaves convergem no centro até a Grande Final
+                </span>
+              </div>
+
+              <div className="flex items-stretch min-w-max">
+                {(() => {
+                  const renderConectorLado = (
+                    origCol: (typeof ladosOpostos.fasesEsq)[number],
+                    targetJogos: PartidaEventoItem[],
+                    analiseOrig: typeof ladosOpostos.analiseEsq | null,
+                    gruposPorAlvo: PartidaEventoItem[][] | null,
+                    direcao: 'ESQ' | 'DIR',
+                    keyPrefix: string
+                  ) => (
+                    <div key={keyPrefix} className="w-9 shrink-0 flex flex-col justify-around py-10">
+                      {targetJogos.map((alvo, cIdx) => {
+                        let qtdOrigens = 0;
+                        if (analiseOrig && analiseOrig.totalByesPrimeiraFase > 0) {
+                          qtdOrigens = analiseOrig.entradasPrimeiraFasePorAlvo[cIdx]?.length || 0;
+                        } else if (gruposPorAlvo) {
+                          qtdOrigens = gruposPorAlvo[cIdx]?.length || 0;
+                        } else {
+                          const refs = [alvo.escolaAId, alvo.escolaBId].filter(
+                            (id) => typeof id === 'string' && /^TBD_VENCEDOR_J\d+$/i.test(id)
+                          );
+                          const matchAtual = refs.filter((ref) => {
+                            const num = parseInt(ref.replace(/\D/g, ''), 10);
+                            return origCol.jogos.some((j) => j.numeroJogo === num);
+                          });
+                          qtdOrigens =
+                            matchAtual.length > 0
+                              ? matchAtual.length
+                              : origCol.jogos.length === Math.max(1, targetJogos.length) * 2
+                              ? 2
+                              : cIdx * 2 + 1 < origCol.jogos.length
+                              ? 2
+                              : 1;
+                        }
+                        const ehPar = qtdOrigens >= 2;
+                        return (
+                          <div key={alvo.id || cIdx} className="flex-1 flex items-center">
+                            {qtdOrigens === 0 ? null : ehPar ? (
+                              direcao === 'ESQ' ? (
+                                <>
+                                  <div className="w-4.5 h-1/2 border-r-2 border-t-2 border-b-2 border-slate-300 rounded-r-lg" />
+                                  <div className="w-4.5 border-t-2 border-slate-300" />
+                                </>
+                              ) : (
+                                <>
+                                  <div className="w-4.5 border-t-2 border-slate-300" />
+                                  <div className="w-4.5 h-1/2 border-l-2 border-t-2 border-b-2 border-slate-300 rounded-l-lg" />
+                                </>
+                              )
+                            ) : (
+                              <div className="w-9 border-t-2 border-slate-300" />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+
+                  const montarColunaLado = (
+                    fasesSide: typeof ladosOpostos.fasesEsq,
+                    analiseSide: typeof ladosOpostos.analiseEsq,
+                    colIdx: number,
+                    direcao: 'ESQ' | 'DIR'
+                  ) => {
+                    const col = fasesSide[colIdx];
+                    const proxCol =
+                      colIdx < fasesSide.length - 1
+                        ? fasesSide[colIdx + 1]
+                        : jogoFinal
+                        ? { fase: 'FINAL', label: 'Grande Final', jogos: [jogoFinal] }
+                        : null;
+                    const temByesNaPrimeira = colIdx === 0 && analiseSide.totalByesPrimeiraFase > 0;
+                    const mostrarBadgeByeNaCol = colIdx === 1 && analiseSide.totalByesPrimeiraFase > 0;
+                    const gruposPorAlvo: PartidaEventoItem[][] | null =
+                      !temByesNaPrimeira && proxCol && col.jogos.length < proxCol.jogos.length * 2
+                        ? (() => {
+                            const buckets: PartidaEventoItem[][] = proxCol.jogos.map(() => []);
+                            col.jogos.forEach((orig, idx) => {
+                              const refTag = orig.numeroJogo ? `TBD_VENCEDOR_J${orig.numeroJogo}` : null;
+                              let tIdx = refTag
+                                ? proxCol.jogos.findIndex((t) => t.escolaAId === refTag || t.escolaBId === refTag)
+                                : -1;
+                              if (tIdx === -1) tIdx = Math.min(idx, proxCol.jogos.length - 1);
+                              buckets[tIdx].push(orig);
+                            });
+                            return buckets;
+                          })()
+                        : null;
+
+                    const colunaEl = (
+                      <div key={`${direcao}-col-${col.fase}`} className="w-64 shrink-0 flex flex-col gap-3">
+                        <div className="flex items-center justify-between px-1">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-[#0F2540]">
+                            {col.label}
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-400">
+                            {temByesNaPrimeira
+                              ? `${col.jogos.length} jogo(s) · ${analiseSide.totalByesPrimeiraFase} BYE`
+                              : `${col.jogos.length} jogo(s)`}
+                          </span>
+                        </div>
+                        <div className="flex-1 flex flex-col justify-around gap-4">
+                          {temByesNaPrimeira
+                            ? analiseSide.entradasPrimeiraFasePorAlvo.map((entradas, bIdx) => (
+                                <div key={`bye-slot-${direcao}-${bIdx}`} className="flex-1 flex flex-col justify-center gap-2">
+                                  {entradas.map((ent, eIdx) =>
+                                    ent.tipo === 'JOGO'
+                                      ? renderCardChaveamento(ent.partida, false, false)
+                                      : renderCardByeChaveamento(ent, `bye-${direcao}-${bIdx}-${eIdx}-${ent.escolaId}`)
+                                  )}
+                                </div>
+                              ))
+                            : gruposPorAlvo
+                            ? gruposPorAlvo.map((bucket, bIdx) => (
+                                <div key={`slot-${direcao}-${bIdx}`} className="flex-1 flex flex-col justify-center gap-3">
+                                  {bucket.map((p) => renderCardChaveamento(p, false, mostrarBadgeByeNaCol))}
+                                </div>
+                              ))
+                            : col.jogos.map((p) => renderCardChaveamento(p, false, mostrarBadgeByeNaCol))}
+                        </div>
+                      </div>
+                    );
+
+                    const connEl = proxCol
+                      ? renderConectorLado(
+                          col,
+                          proxCol.jogos,
+                          temByesNaPrimeira ? analiseSide : null,
+                          gruposPorAlvo,
+                          direcao,
+                          `${direcao}-conn-${col.fase}`
+                        )
+                      : null;
+
+                    return direcao === 'ESQ'
+                      ? [colunaEl, connEl]
+                      : [connEl, colunaEl];
+                  };
+
+                  return (
+                    <>
+                      {/* Lado Esquerdo (progride → para o centro) */}
+                      {ladosOpostos.fasesEsq.flatMap((_, colIdx) =>
+                        montarColunaLado(ladosOpostos.fasesEsq, ladosOpostos.analiseEsq, colIdx, 'ESQ')
+                      )}
+
+                      {/* Centro: Grande Final + Disputa de 3º Lugar */}
+                      {jogoFinal && (
+                        <div className="w-68 shrink-0 flex flex-col justify-center gap-6 px-1">
+                          <div className="flex flex-col gap-3">
+                            <div className="flex items-center justify-center gap-1.5 px-2 py-1 rounded-lg bg-amber-50 border border-amber-200">
+                              <Trophy className="w-3.5 h-3.5 text-amber-600" />
+                              <span className="text-[11px] font-black uppercase tracking-wider text-[#0F2540]">
+                                Grande Final
+                              </span>
+                            </div>
+                            {renderCardChaveamento(jogoFinal, true)}
+                          </div>
+
+                          {jogoTerceiroLugar && (
+                            <div className="pt-4 border-t border-dashed border-slate-300 flex flex-col gap-2">
+                              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 text-center">
+                                Disputa de 3º Lugar
+                              </span>
+                              {renderCardChaveamento(jogoTerceiroLugar, false)}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Lado Direito (progride ← espelhado para o centro) */}
+                      {[...ladosOpostos.fasesDir.keys()]
+                        .reverse()
+                        .flatMap((colIdx) =>
+                          montarColunaLado(ladosOpostos.fasesDir, ladosOpostos.analiseDir, colIdx, 'DIR')
+                        )}
+                    </>
+                  );
+                })()}
+              </div>
             </div>
           ) : (
             <div className="rounded-2xl bg-[#F4F6F8] p-4 sm:p-6 overflow-x-auto">

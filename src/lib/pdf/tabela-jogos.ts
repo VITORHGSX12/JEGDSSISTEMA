@@ -607,38 +607,41 @@ export function gerarPdfChaveamentoVisual(
     doc.roundedRect(x, y, w, h, 1.8, 1.8, 'FD');
 
     const nome = bye.escolaSigla || bye.escolaNome;
-    const cx = x + 5.2;
+    const estreito = w < 46;
     const cy = y + h / 2;
-    doc.setFillColor(0, 168, 120);
-    doc.circle(cx, cy, 2.3, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(4.6);
-    doc.setTextColor(255, 255, 255);
-    doc.text(iniciaisEquipePdf(nome), cx, cy + 1.4, { align: 'center' });
+    if (!estreito) {
+      const cx = x + 5.2;
+      doc.setFillColor(0, 168, 120);
+      doc.circle(cx, cy, 2.3, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(4.6);
+      doc.setTextColor(255, 255, 255);
+      doc.text(iniciaisEquipePdf(nome), cx, cy + 1.4, { align: 'center' });
+    }
 
-    const pillW = 9.5;
+    const pillW = estreito ? 7.2 : 9.5;
     const pillH = Math.min(4.2, h - 2.2);
-    const pillX = x + w - pillW - 2.2;
+    const pillX = x + w - pillW - (estreito ? 1.5 : 2.2);
     const pillY = cy - pillH / 2;
     doc.setFillColor(0, 168, 120);
     doc.roundedRect(pillX, pillY, pillW, pillH, 1, 1, 'F');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(5);
+    doc.setFontSize(estreito ? 4.4 : 5);
     doc.setTextColor(255, 255, 255);
     doc.text('BYE', pillX + pillW / 2, cy + 1.5, { align: 'center' });
 
-    const textX = x + 9.2;
-    const maxNameWidth = Math.max(14, pillX - 1.5 - textX);
+    const textX = estreito ? x + 2.6 : x + 9.2;
+    const maxNameWidth = Math.max(12, pillX - 1.2 - textX);
     const { texto, fontSize } = ajustarTextoEquipePdf(doc, nome, maxNameWidth, true);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(Math.min(6.6, fontSize));
+    doc.setFontSize(Math.min(estreito ? 5.6 : 6.6, fontSize));
     doc.setTextColor(15, 37, 64);
     doc.text(texto, textX, cy + 0.3);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(4.6);
+    doc.setFontSize(estreito ? 4.0 : 4.6);
     doc.setTextColor(8, 122, 91);
-    doc.text('AVANÇO AUTOMÁTICO', textX, cy + 3.0);
+    doc.text(estreito ? 'AVANÇO AUTO' : 'AVANÇO AUTOMÁTICO', textX, cy + 2.9);
   };
 
   const desenharCardPartida = (
@@ -669,16 +672,28 @@ export function gerarPdfChaveamentoVisual(
     }
     doc.roundedRect(x, y, w, h, 2.5, 2.5, 'FD');
 
+    const estreito = w < 46;
+
     // Cabeçalho do card: J1 · 28/11 08:30 · Quadra 01 | Status
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.2);
+    doc.setFontSize(estreito ? 5.0 : 6.2);
     doc.setTextColor(148, 163, 184);
     const dataCurta = formatarDataBR(p.dataEvento).slice(0, 5);
     const localCurto = p.local ? ` · ${p.local.slice(0, 12)}` : '';
-    doc.text(`J${p.numeroJogo || '-'} · ${dataCurta} ${p.horario}${localCurto}`, x + 3, y + 4.5);
+    const cabecalhoTxt = estreito
+      ? `J${p.numeroJogo || '-'} · ${p.horario}`
+      : `J${p.numeroJogo || '-'} · ${dataCurta} ${p.horario}${localCurto}`;
+    doc.text(cabecalhoTxt, x + (estreito ? 2.2 : 3), y + 4.5);
 
-    const statusTxt =
-      p.status === 'ENCERRADO'
+    const statusTxt = estreito
+      ? p.status === 'ENCERRADO'
+        ? 'Enc.'
+        : p.status === 'WO'
+          ? 'W.O.'
+          : p.status === 'AO_VIVO'
+            ? 'Vivo'
+            : 'Agend.'
+      : p.status === 'ENCERRADO'
         ? 'Encerrada'
         : p.status === 'WO'
           ? 'W.O.'
@@ -691,7 +706,7 @@ export function gerarPdfChaveamentoVisual(
       p.status === 'AO_VIVO' ? 168 : encerrado ? 37 : 116,
       p.status === 'AO_VIVO' ? 120 : encerrado ? 64 : 139
     );
-    doc.text(statusTxt, x + w - 3, y + 4.5, { align: 'right' });
+    doc.text(statusTxt, x + w - (estreito ? 2.2 : 3), y + 4.5, { align: 'right' });
 
     // Duas linhas de equipe
     const compacto = h < 20;
@@ -722,8 +737,8 @@ export function gerarPdfChaveamentoVisual(
       else doc.setFillColor(203, 213, 225);
       doc.rect(x + 2.2, ry, 1.0, rowH, 'F');
 
-      let textX = x + 4.8;
-      if (!tbd) {
+      let textX = x + (estreito ? 4.0 : 4.8);
+      if (!tbd && !estreito) {
         const cr = Math.min(2.6, rowH * 0.34);
         const cx = x + 6.4;
         const cy = ry + rowH / 2;
@@ -738,36 +753,37 @@ export function gerarPdfChaveamentoVisual(
         textX = x + 10.4;
       }
 
-      const byeReserve = isBye ? 8.5 : 0;
-      const maxNameWidth = Math.max(14, x + w - 9.0 - byeReserve - textX);
+      const byeReserve = isBye ? (estreito ? 6.5 : 8.5) : 0;
+      const rightScorePad = estreito ? 7.0 : 9.0;
+      const maxNameWidth = Math.max(12, x + w - rightScorePad - byeReserve - textX);
       const { texto: nomeAjustado, fontSize } = ajustarTextoEquipePdf(doc, nome, maxNameWidth, venceu);
       doc.setFont('helvetica', venceu ? 'bold' : 'normal');
-      doc.setFontSize(fontSize);
+      doc.setFontSize(estreito ? Math.min(5.9, fontSize) : fontSize);
       if (tbd || perdeu) doc.setTextColor(148, 163, 184);
       else doc.setTextColor(15, 37, 64);
       doc.text(nomeAjustado, textX, ry + rowH / 2 + fontSize * 0.28);
 
       if (isBye) {
-        const bW = 7.4;
+        const bW = estreito ? 5.6 : 7.4;
         const bH = Math.min(3.8, rowH - 1.4);
-        const bX = x + w - 8.5 - bW;
+        const bX = x + w - rightScorePad + 0.5 - bW;
         const bY = ry + (rowH - bH) / 2;
         doc.setFillColor(236, 253, 245);
         doc.setDrawColor(110, 231, 183);
         doc.setLineWidth(0.2);
         doc.roundedRect(bX, bY, bW, bH, 0.8, 0.8, 'FD');
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(4.4);
+        doc.setFontSize(estreito ? 3.8 : 4.4);
         doc.setTextColor(8, 122, 91);
-        doc.text('BYE', bX + bW / 2, ry + rowH / 2 + 1.3, { align: 'center' });
+        doc.text('BYE', bX + bW / 2, ry + rowH / 2 + 1.2, { align: 'center' });
       }
 
       // Placar à direita
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(compacto ? 7.5 : 8.2);
+      doc.setFontSize(estreito ? 6.5 : compacto ? 7.5 : 8.2);
       doc.setTextColor(venceu ? 0 : 15, venceu ? 168 : 37, venceu ? 120 : 64);
       const placarStr = encerrado || p.status === 'AO_VIVO' ? String(placar) : '—';
-      doc.text(placarStr, x + w - 3.8, ry + rowH / 2 + 2.3, { align: 'right' });
+      doc.text(placarStr, x + w - (estreito ? 2.6 : 3.8), ry + rowH / 2 + 2.1, { align: 'right' });
     };
 
     const row1Y = y + topOffset;
@@ -799,7 +815,310 @@ export function gerarPdfChaveamentoVisual(
   doc.setLineWidth(0.3);
   doc.roundedRect(canvasX, canvasY, canvasW, canvasH, 3, 3, 'FD');
 
-  if (fasesMataMata.length > 0) {
+  const jogoFinalPdf = partidasOrd.find((p) => p.fase === 'FINAL') || null;
+  const temLadoEsqPdf = partidasOrd.some((p) => p.grupo === 'Lado Esquerdo');
+  const temLadoDirPdf = partidasOrd.some((p) => p.grupo === 'Lado Direito');
+  const fasesEsqPdf =
+    temLadoEsqPdf && temLadoDirPdf
+      ? ORDEM_FASES.filter((f) => f !== 'FINAL')
+          .map((fase) => ({
+            fase,
+            label: (FASES_LABEL[fase] || fase).toUpperCase(),
+            jogos: partidasOrd.filter((p) => p.fase === fase && p.grupo === 'Lado Esquerdo'),
+          }))
+          .filter((f) => f.jogos.length > 0)
+      : [];
+  const fasesDirPdf =
+    temLadoEsqPdf && temLadoDirPdf
+      ? ORDEM_FASES.filter((f) => f !== 'FINAL')
+          .map((fase) => ({
+            fase,
+            label: (FASES_LABEL[fase] || fase).toUpperCase(),
+            jogos: partidasOrd.filter((p) => p.fase === fase && p.grupo === 'Lado Direito'),
+          }))
+          .filter((f) => f.jogos.length > 0)
+      : [];
+  const ehLadosOpostos = Boolean(jogoFinalPdf && fasesEsqPdf.length > 0 && fasesDirPdf.length > 0);
+
+  if (ehLadosOpostos && jogoFinalPdf) {
+    const analiseEsq = analisarByesMataMata(fasesEsqPdf);
+    const analiseDir = analisarByesMataMata(fasesDirPdf);
+    const totalCols = fasesEsqPdf.length + 1 + fasesDirPdf.length;
+    const padX = 5.5;
+    const padTop = 13;
+    const padBottom = 6;
+    const gapX = totalCols >= 6 ? 4.2 : 7.0;
+    const colW = (canvasW - padX * 2 - gapX * (totalCols - 1)) / totalCols;
+
+    const terceiroBandH = jogoTerceiro ? 31 : 0;
+    const treeTop = canvasY + padTop;
+    const treeH = canvasH - padTop - padBottom - terceiroBandH;
+    const treeBottom = treeTop + treeH;
+
+    const maxCountInCol = Math.max(
+      ...fasesEsqPdf.map((c) => c.jogos.length),
+      ...fasesDirPdf.map((c) => c.jogos.length),
+      1
+    );
+    const minGapY = maxCountInCol > 3 ? 2.4 : 4.2;
+    const cardH = Math.min(28, Math.max(13, (treeH - (maxCountInCol - 1) * minGapY) / maxCountInCol));
+
+    type CardPosSide = {
+      tipo: 'JOGO' | 'BYE';
+      jogo?: PartidaEventoItem;
+      bye?: ByeEntradaFase;
+      colX: number;
+      cardY: number;
+      cardHAtual: number;
+      leftX: number;
+      rightX: number;
+      midY: number;
+      numeroJogo: number | null;
+      escolaAId: string;
+      escolaBId: string;
+      targetIdx?: number;
+    };
+
+    const centerColIdx = fasesEsqPdf.length;
+    const finalColX = canvasX + padX + centerColIdx * (colW + gapX);
+    const finalCardY = treeTop + (treeH - cardH) / 2;
+    const finalPos: CardPosSide = {
+      tipo: 'JOGO',
+      jogo: jogoFinalPdf,
+      colX: finalColX,
+      cardY: finalCardY,
+      cardHAtual: cardH,
+      leftX: finalColX,
+      rightX: finalColX + colW,
+      midY: finalCardY + cardH / 2,
+      numeroJogo: jogoFinalPdf.numeroJogo ?? null,
+      escolaAId: jogoFinalPdf.escolaAId,
+      escolaBId: jogoFinalPdf.escolaBId,
+    };
+
+    const layoutSide = (
+      fasesSide: typeof fasesEsqPdf,
+      analiseSide: typeof analiseEsq,
+      direcao: 'ESQ' | 'DIR'
+    ): CardPosSide[][] => {
+      const result: CardPosSide[][] = new Array(fasesSide.length);
+      for (let c = fasesSide.length - 1; c >= 0; c--) {
+        const col = fasesSide[c];
+        const visualColIdx = direcao === 'ESQ' ? c : centerColIdx + (fasesSide.length - c);
+        const colX = canvasX + padX + visualColIdx * (colW + gapX);
+        const prox = c === fasesSide.length - 1 ? [finalPos] : result[c + 1];
+
+        if (c === 0 && analiseSide.totalByesPrimeiraFase > 0) {
+          const totalByesCol = analiseSide.totalByesPrimeiraFase;
+          const totalJogosCol = col.jogos.length;
+          const totalItens = totalByesCol + totalJogosCol;
+          const byeGapY = 2.0;
+          const byeCardH = 8.4;
+          const espacoParaJogos = treeH - totalByesCol * byeCardH - Math.max(0, totalItens - 1) * byeGapY;
+          const jogoColH = Math.min(cardH, Math.max(16, espacoParaJogos / Math.max(1, totalJogosCol)));
+
+          const itens: Array<{
+            tipo: 'JOGO' | 'BYE';
+            jogo?: PartidaEventoItem;
+            bye?: ByeEntradaFase;
+            h: number;
+            desiredY: number;
+            targetIdx: number;
+          }> = [];
+
+          analiseSide.entradasPrimeiraFasePorAlvo.forEach((entradas, tIdx) => {
+            const targetMidY = prox[tIdx]?.midY ?? treeTop + treeH / 2;
+            const heights = entradas.map((e) => (e.tipo === 'JOGO' ? jogoColH : byeCardH));
+            const totalBlocoH = heights.reduce((acc, hh) => acc + hh, 0) + Math.max(0, entradas.length - 1) * byeGapY;
+            let curY = targetMidY - totalBlocoH / 2;
+            entradas.forEach((ent, eIdx) => {
+              const hh = heights[eIdx];
+              itens.push({
+                tipo: ent.tipo,
+                jogo: ent.tipo === 'JOGO' ? ent.partida : undefined,
+                bye: ent.tipo === 'BYE' ? ent : undefined,
+                h: hh,
+                desiredY: curY,
+                targetIdx: tIdx,
+              });
+              curY += hh + byeGapY;
+            });
+          });
+
+          for (let i = 0; i < itens.length; i++) {
+            const minY = i === 0 ? treeTop : itens[i - 1].desiredY + itens[i - 1].h + byeGapY;
+            if (itens[i].desiredY < minY) itens[i].desiredY = minY;
+          }
+          for (let i = itens.length - 1; i >= 0; i--) {
+            const maxY = i === itens.length - 1 ? treeBottom - itens[i].h : itens[i + 1].desiredY - itens[i].h - byeGapY;
+            if (itens[i].desiredY > maxY) itens[i].desiredY = Math.max(treeTop, maxY);
+          }
+
+          result[0] = itens.map((item) => ({
+            tipo: item.tipo,
+            jogo: item.jogo,
+            bye: item.bye,
+            colX,
+            cardY: item.desiredY,
+            cardHAtual: item.h,
+            leftX: colX,
+            rightX: colX + colW,
+            midY: item.desiredY + item.h / 2,
+            numeroJogo: item.jogo?.numeroJogo ?? null,
+            escolaAId: item.jogo?.escolaAId || item.bye?.escolaId || '',
+            escolaBId: item.jogo?.escolaBId || '',
+            targetIdx: item.targetIdx,
+          }));
+        } else {
+          const gruposPorAlvo = new Map<number, Array<{ jogo: PartidaEventoItem; slotPref: number; origIdx: number }>>();
+          col.jogos.forEach((jogo, idx) => {
+            const refTag = jogo.numeroJogo ? `TBD_VENCEDOR_J${jogo.numeroJogo}` : null;
+            let targetIdx = refTag ? prox.findIndex((t) => t.escolaAId === refTag || t.escolaBId === refTag) : -1;
+            if (targetIdx === -1) targetIdx = Math.min(Math.floor(idx / 2), prox.length - 1);
+            const slotPref = refTag && prox[targetIdx]?.escolaBId === refTag ? 1 : 0;
+            if (!gruposPorAlvo.has(targetIdx)) gruposPorAlvo.set(targetIdx, []);
+            gruposPorAlvo.get(targetIdx)!.push({ jogo, slotPref, origIdx: idx });
+          });
+
+          const itens: Array<{ jogo: PartidaEventoItem; desiredY: number; targetIdx: number }> = [];
+          Array.from(gruposPorAlvo.keys())
+            .sort((a, b) => a - b)
+            .forEach((tIdx) => {
+              const feeders = gruposPorAlvo
+                .get(tIdx)!
+                .sort((a, b) => (a.slotPref !== b.slotPref ? a.slotPref - b.slotPref : a.origIdx - b.origIdx));
+              const targetMidY = prox[tIdx].midY;
+              if (feeders.length === 1) {
+                itens.push({ jogo: feeders[0].jogo, desiredY: targetMidY - cardH / 2, targetIdx: tIdx });
+              } else {
+                const totalH = feeders.length * cardH + (feeders.length - 1) * minGapY;
+                const startY = targetMidY - totalH / 2;
+                feeders.forEach((f, fIdx) => {
+                  itens.push({ jogo: f.jogo, desiredY: startY + fIdx * (cardH + minGapY), targetIdx: tIdx });
+                });
+              }
+            });
+
+          for (let i = 0; i < itens.length; i++) {
+            const minY = i === 0 ? treeTop : itens[i - 1].desiredY + cardH + minGapY;
+            if (itens[i].desiredY < minY) itens[i].desiredY = minY;
+          }
+          for (let i = itens.length - 1; i >= 0; i--) {
+            const maxY = i === itens.length - 1 ? treeBottom - cardH : itens[i + 1].desiredY - cardH - minGapY;
+            if (itens[i].desiredY > maxY) itens[i].desiredY = Math.max(treeTop, maxY);
+          }
+
+          result[c] = itens.map((item) => ({
+            tipo: 'JOGO',
+            jogo: item.jogo,
+            colX,
+            cardY: item.desiredY,
+            cardHAtual: cardH,
+            leftX: colX,
+            rightX: colX + colW,
+            midY: item.desiredY + cardH / 2,
+            numeroJogo: item.jogo.numeroJogo ?? null,
+            escolaAId: item.jogo.escolaAId,
+            escolaBId: item.jogo.escolaBId,
+            targetIdx: item.targetIdx,
+          }));
+        }
+      }
+      return result;
+    };
+
+    const centrosEsq = layoutSide(fasesEsqPdf, analiseEsq, 'ESQ');
+    const centrosDir = layoutSide(fasesDirPdf, analiseDir, 'DIR');
+
+    const desenharConectoresLado = (centrosSide: CardPosSide[][], direcao: 'ESQ' | 'DIR') => {
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.45);
+      for (let c = 0; c < centrosSide.length; c++) {
+        const atual = centrosSide[c];
+        const prox = c === centrosSide.length - 1 ? [finalPos] : centrosSide[c + 1];
+        if (!atual || atual.length === 0 || prox.length === 0) continue;
+
+        const midX = direcao === 'ESQ' ? atual[0].rightX + gapX / 2 : atual[0].leftX - gapX / 2;
+        const porAlvo = new Map<number, CardPosSide[]>();
+        atual.forEach((orig, idx) => {
+          const tIdx = orig.targetIdx ?? Math.min(Math.floor(idx / 2), prox.length - 1);
+          if (!porAlvo.has(tIdx)) porAlvo.set(tIdx, []);
+          porAlvo.get(tIdx)!.push(orig);
+        });
+
+        porAlvo.forEach((origens, tIdx) => {
+          const target = prox[tIdx];
+          if (!target) return;
+          origens.forEach((orig) => {
+            doc.line(direcao === 'ESQ' ? orig.rightX : orig.leftX, orig.midY, midX, orig.midY);
+          });
+          const ys = [...origens.map((o) => o.midY), target.midY];
+          const minY = Math.min(...ys);
+          const maxY = Math.max(...ys);
+          if (maxY - minY > 0.2) doc.line(midX, minY, midX, maxY);
+          doc.line(midX, target.midY, direcao === 'ESQ' ? target.leftX : target.rightX, target.midY);
+        });
+      }
+    };
+
+    desenharConectoresLado(centrosEsq, 'ESQ');
+    desenharConectoresLado(centrosDir, 'DIR');
+
+    const desenharColunaLadoPdf = (
+      col: (typeof fasesEsqPdf)[number],
+      posicoes: CardPosSide[],
+      analiseSide: typeof analiseEsq,
+      colIdx: number
+    ) => {
+      const colX = posicoes[0]?.colX ?? finalColX;
+      const temByesNaPrimeira = colIdx === 0 && analiseSide.totalByesPrimeiraFase > 0;
+      const byeIdsCol = colIdx === 1 && analiseSide.totalByesPrimeiraFase > 0 ? analiseSide.byeIdsSegundaFase : undefined;
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(totalCols >= 6 ? 6.4 : 7.5);
+      doc.setTextColor(15, 37, 64);
+      doc.text(col.label, colX, canvasY + 8.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(totalCols >= 6 ? 5.2 : 6.2);
+      doc.setTextColor(148, 163, 184);
+      const countLabel = temByesNaPrimeira ? `${col.jogos.length}j · ${analiseSide.totalByesPrimeiraFase} BYE` : `${col.jogos.length}j`;
+      doc.text(countLabel, colX + colW, canvasY + 8.5, { align: 'right' });
+
+      posicoes.forEach((pos) => {
+        if (pos.tipo === 'BYE' && pos.bye) {
+          desenharCardBye(pos.bye, pos.colX, pos.cardY, colW, pos.cardHAtual);
+        } else if (pos.jogo) {
+          desenharCardPartida(pos.jogo, pos.colX, pos.cardY, colW, pos.cardHAtual, false, byeIdsCol);
+        }
+      });
+    };
+
+    fasesEsqPdf.forEach((col, cIdx) => desenharColunaLadoPdf(col, centrosEsq[cIdx], analiseEsq, cIdx));
+    fasesDirPdf.forEach((col, cIdx) => desenharColunaLadoPdf(col, centrosDir[cIdx], analiseDir, cIdx));
+
+    // Centro: Grande Final + Disputa de 3º Lugar abaixo
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(totalCols >= 6 ? 6.6 : 7.5);
+    doc.setTextColor(180, 83, 9);
+    doc.text('GRANDE FINAL', finalColX + colW / 2, canvasY + 8.5, { align: 'center' });
+    desenharCardPartida(jogoFinalPdf, finalPos.colX, finalPos.cardY, colW, finalPos.cardHAtual, true);
+
+    if (jogoTerceiro) {
+      const sepY = treeBottom + 3.5;
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.25);
+      doc.line(finalColX, sepY, finalColX + colW, sepY);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.2);
+      doc.setTextColor(71, 85, 105);
+      doc.text('3º LUGAR', finalColX + colW / 2, sepY + 4.8, { align: 'center' });
+
+      const card3Y = sepY + 6.5;
+      const card3H = Math.min(22, canvasY + canvasH - padBottom - card3Y);
+      desenharCardPartida(jogoTerceiro, finalColX, card3Y, colW, card3H, false);
+    }
+  } else if (fasesMataMata.length > 0) {
     const numCols = fasesMataMata.length;
     const padX = 8;
     const padTop = 13;

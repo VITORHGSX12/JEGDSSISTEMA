@@ -9,6 +9,7 @@ import {
 import {
   analisarByesMataMata,
   calcularAtualizacoesAvancoMataMata,
+  descreverEstruturaMataMata,
   gerarChaveamentoColetivoOuTenisMesa,
 } from '../src/lib/chaveamento-service';
 
@@ -326,6 +327,7 @@ const res10 = gerarChaveamentoColetivoOuTenisMesa({
   categoria: 'INFANTIL',
   sexo: 'MASCULINO',
   formato: 'MATA_MATA',
+  subModeloMataMata: 'PADRAO_BYE',
   seed: 'JEGDS-20261203-10TEAMS',
   dataEvento: '2026-12-03',
   horaInicio: '08:30',
@@ -388,6 +390,125 @@ const analisePosAvanco = analisarByesMataMata([
 assert(
   analisePosAvanco.totalByesPrimeiraFase === 6,
   'Após avanço das Oitavas, os 6 BYEs continuam exatamente preservados (sem confundir vencedores com BYE)'
+);
+
+// 8. TESTES DE CHAVEAMENTO EM LADOS OPOSTOS E QUARTAS COM REPESCAGEM (10 EQUIPES)
+console.log('\n8. Testes de Chaveamento Lados Opostos e 3 Quartas + Repescagem (10 equipes):');
+const descOpostos = descreverEstruturaMataMata(10, 'LADOS_OPOSTOS');
+const descRep = descreverEstruturaMataMata(10, 'QUARTAS_REPESCAGEM');
+assert(descOpostos.resumo.includes('4 Oitavas') && descOpostos.resumo.includes('2 esperando'), 'Descrição Lados Opostos correta para 10 equipes');
+assert(descRep.resumo.includes('4 Oitavas') && descRep.resumo.includes('3 Quartas'), 'Descrição 3 Quartas + Repescagem correta para 10 equipes');
+
+const resOpostos = gerarChaveamentoColetivoOuTenisMesa({
+  participantes: parts10,
+  modalidadeCodigo: 'futsal',
+  modalidadeNome: 'Futsal',
+  categoria: 'INFANTIL',
+  sexo: 'MASCULINO',
+  formato: 'MATA_MATA',
+  subModeloMataMata: 'LADOS_OPOSTOS',
+  seed: 'JEGDS-20261203-OPOSTOS',
+  dataEvento: '2026-12-03',
+  horaInicio: '08:30',
+  intervaloMinutos: 30,
+  quadras: ['Quadra 01', 'Quadra 02'],
+  numeroJogoInicial: 1,
+  incluirTerceiroLugar: true,
+});
+assert(resOpostos.layoutMataMata === 'LADOS_OPOSTOS', 'layoutMataMata retornado como LADOS_OPOSTOS');
+assert(resOpostos.partidas.filter((p) => p.fase === 'OITAVAS').length === 4, 'Lados Opostos (10 eq): 4 Oitavas (2 Esq + 2 Dir)');
+assert(resOpostos.partidas.filter((p) => p.fase === 'QUARTAS').length === 2, 'Lados Opostos (10 eq): 2 Quartas (apenas 2 BYEs esperando)');
+assert(resOpostos.partidas.filter((p) => p.fase === 'SEMIFINAL').length === 2, 'Lados Opostos (10 eq): 2 Semifinais (1 Esq + 1 Dir)');
+assert(resOpostos.partidas.filter((p) => p.fase === 'TERCEIRO_LUGAR').length === 1, 'Lados Opostos (10 eq): 1 Disputa de 3º Lugar');
+assert(resOpostos.partidas.filter((p) => p.fase === 'FINAL').length === 1, 'Lados Opostos (10 eq): 1 Grande Final');
+assert(
+  resOpostos.partidas.filter((p) => p.fase === 'OITAVAS' && p.grupo === 'Lado Esquerdo').length === 2 &&
+    resOpostos.partidas.filter((p) => p.fase === 'OITAVAS' && p.grupo === 'Lado Direito').length === 2,
+  'Lados Opostos: Oitavas perfeitamente divididas entre Lado Esquerdo e Lado Direito'
+);
+
+let simOpostos = resOpostos.partidas.map((p, idx) => ({
+  ...p,
+  id: `op-${idx}`,
+  chaveamentoId: 'ch-op',
+  placarA: 0,
+  placarB: 0,
+  status: 'AGENDADO',
+  vencedorEscolaId: null as string | null,
+})) as any[];
+
+for (const faseSim of ['OITAVAS', 'QUARTAS', 'SEMIFINAL']) {
+  simOpostos = simOpostos.map((p) =>
+    p.fase === faseSim ? { ...p, placarA: 3, placarB: 1, status: 'ENCERRADO', vencedorEscolaId: p.escolaAId } : p
+  );
+  const upds = calcularAtualizacoesAvancoMataMata(simOpostos);
+  upds.forEach((u) => {
+    simOpostos = simOpostos.map((p) => (p.id === u.id ? { ...p, ...u.dados } : p));
+  });
+}
+const finalOpostos = simOpostos.find((p) => p.fase === 'FINAL');
+assert(
+  Boolean(finalOpostos && !finalOpostos.escolaAId.startsWith('TBD_') && !finalOpostos.escolaBId.startsWith('TBD_')),
+  'Lados Opostos: progressão completa converge os vencedores das duas chaves para a Grande Final'
+);
+
+const resRep = gerarChaveamentoColetivoOuTenisMesa({
+  participantes: parts10,
+  modalidadeCodigo: 'futsal',
+  modalidadeNome: 'Futsal',
+  categoria: 'INFANTIL',
+  sexo: 'MASCULINO',
+  formato: 'MATA_MATA',
+  subModeloMataMata: 'QUARTAS_REPESCAGEM',
+  seed: 'JEGDS-20261203-REPESCAGEM',
+  dataEvento: '2026-12-03',
+  horaInicio: '08:30',
+  intervaloMinutos: 30,
+  quadras: ['Quadra 01', 'Quadra 02'],
+  numeroJogoInicial: 1,
+  incluirTerceiroLugar: true,
+});
+assert(resRep.layoutMataMata === 'QUARTAS_REPESCAGEM', 'layoutMataMata retornado como QUARTAS_REPESCAGEM');
+assert(resRep.partidas.filter((p) => p.fase === 'OITAVAS').length === 4, '3 Quartas + Repescagem (10 eq): 4 Oitavas (8 jogam)');
+assert(resRep.partidas.filter((p) => p.fase === 'QUARTAS').length === 3, '3 Quartas + Repescagem (10 eq): 3 Quartas');
+assert(
+  resRep.partidas.some(
+    (p) => p.fase === 'SEMIFINAL' && (p.escolaAId === 'TBD_MELHOR_PERD_QUARTAS_1' || p.escolaBId === 'TBD_MELHOR_PERD_QUARTAS_1')
+  ),
+  '3 Quartas + Repescagem: Semifinal reserva vaga TBD_MELHOR_PERD_QUARTAS_1'
+);
+
+let simRep = resRep.partidas.map((p, idx) => ({
+  ...p,
+  id: `rep-${idx}`,
+  chaveamentoId: 'ch-rep',
+  placarA: 0,
+  placarB: 0,
+  status: 'AGENDADO',
+  vencedorEscolaId: null as string | null,
+})) as any[];
+
+for (const faseSim of ['OITAVAS', 'QUARTAS', 'SEMIFINAL']) {
+  simRep = simRep.map((p) =>
+    p.fase === faseSim
+      ? {
+          ...p,
+          placarA: 2,
+          placarB: p.numeroJogo === 5 ? 1 : 0, // perdedor de J5 tem melhor saldo (-1) para repescagem
+          status: 'ENCERRADO',
+          vencedorEscolaId: p.escolaAId,
+        }
+      : p
+  );
+  const upds = calcularAtualizacoesAvancoMataMata(simRep);
+  upds.forEach((u) => {
+    simRep = simRep.map((p) => (p.id === u.id ? { ...p, ...u.dados } : p));
+  });
+}
+const finalRep = simRep.find((p) => p.fase === 'FINAL');
+assert(
+  Boolean(finalRep && !finalRep.escolaAId.startsWith('TBD_') && !finalRep.escolaBId.startsWith('TBD_')),
+  '3 Quartas + Repescagem: progressão completa incluindo Melhor Perdedor preenche Semis e Final'
 );
 
 console.log('\n🎉 TODOS OS TESTES DE REGRAS DE NEGÓCIO PASSARAM COM 100% DE SUCESSO!');
