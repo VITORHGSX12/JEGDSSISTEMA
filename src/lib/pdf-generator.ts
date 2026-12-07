@@ -62,9 +62,43 @@ export class JegdPdfGenerator {
    * Gera o Caderno Geral de Arbitragem com todas as modalidades reunidas em 1 PDF
    */
   public static async gerarCadernoGeralArbitragem(
-    modalidadesCompletas: any[]
+    modalidadesCompletas: any[],
+    options?: any
   ): Promise<void> {
-    return SumulaChamadaService.gerarCadernoGeralArbitragem(modalidadesCompletas);
+    return SumulaChamadaService.gerarCadernoGeralArbitragem(modalidadesCompletas, options);
+  }
+
+  /**
+   * Gera Caderno Exclusivo de Finais para uma Modalidade (Semifinais, 3º Lugar e Final)
+   */
+  public static async gerarCadernoFinaisModalidade(
+    modalidade: any,
+    categoriasData: any[],
+    partidasFinais?: any[]
+  ): Promise<void> {
+    return SumulaChamadaService.gerarCadernoFinaisModalidade(modalidade, categoriasData, partidasFinais);
+  }
+
+  /**
+   * Gera Caderno Geral de Finais com todas as modalidades reunidas em 1 PDF
+   */
+  public static async gerarCadernoGeralFinais(
+    modalidadesCompletas: any[],
+    partidasFinais?: any[]
+  ): Promise<void> {
+    return SumulaChamadaService.gerarCadernoGeralFinais(modalidadesCompletas, partidasFinais);
+  }
+
+  /**
+   * Gera Caderno Oficial de Pista & Raias do Atletismo (Mirim -> Júnior, Raias + Folha Próxima Etapa + Final)
+   */
+  public static async gerarCadernoPistaAtletismo(params: {
+    modalidade: any;
+    categoriasData: any[];
+    chaveamentosAtletismo?: any[];
+    maxRaias?: number;
+  }): Promise<void> {
+    return SumulaChamadaService.gerarCadernoPistaAtletismo(params);
   }
 
   /**

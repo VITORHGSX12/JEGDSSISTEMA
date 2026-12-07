@@ -1213,12 +1213,39 @@ export function PainelTabelasChaveamentoPublico({
                                 </div>
                               )}
 
-                              {fases.map((fase) => (
-                                <div key={fase.numero} className="space-y-2 border-t border-slate-100 first:border-0 pt-2 first:pt-0">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <p className="text-[11px] font-black uppercase text-[#0B4F35]">
-                                      {fase.numero}ª Fase · {fase.nome}
-                                    </p>
+                              {fases.map((fase) => {
+                                const ehFaseInicial = fase.numero === 1 && fase.tipo === 'ELIMINATORIA';
+                                const ehFaseFinal = fase.tipo === 'FINAL';
+                                const tagMomento = ehFaseFinal
+                                  ? 'FINALISTAS (CHEGARAM NA FINAL)'
+                                  : ehFaseInicial
+                                  ? 'LARGADA INICIAL (QUEM COMEÇA)'
+                                  : 'FASE CLASSIFICATÓRIA';
+
+                                return (
+                                <div
+                                  key={fase.numero}
+                                  className={`space-y-2 rounded-xl p-2.5 border ${
+                                    ehFaseFinal
+                                      ? 'bg-amber-50/50 border-amber-200/80'
+                                      : 'bg-white border-slate-100'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <p className="text-[11px] font-black uppercase text-[#0B4F35]">
+                                        {fase.numero}ª Fase · {fase.nome}
+                                      </p>
+                                      <span
+                                        className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                                          ehFaseFinal
+                                            ? 'bg-amber-100 text-amber-800'
+                                            : 'bg-[#E8F7F1] text-[#0B4F35]'
+                                        }`}
+                                      >
+                                        {tagMomento}
+                                      </span>
+                                    </div>
                                     {fase.tipo === 'ELIMINATORIA' && (
                                       <span className="text-[10px] font-semibold text-slate-400">
                                         {fase.vagasPorTempo && fase.vagasPorTempo > 0
@@ -1253,7 +1280,7 @@ export function PainelTabelasChaveamentoPublico({
                                               <span className="font-bold text-[#17221D]">{r.atletaNome}</span>
                                               {r.classificado && (
                                                 <span className="px-1.5 py-0.5 rounded bg-[#00A878] text-white text-[9px] font-black">
-                                                  {r.tipoClassificacao || 'Q'}
+                                                  {r.tipoClassificacao === 'q' ? 'Finalista (q)' : 'Finalista'}
                                                 </span>
                                               )}
                                             </div>
@@ -1270,7 +1297,8 @@ export function PainelTabelasChaveamentoPublico({
                                     </div>
                                   ))}
                                 </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           </div>
                         );

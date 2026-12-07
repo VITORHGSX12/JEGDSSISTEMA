@@ -153,10 +153,10 @@ export default function EscolaAtletasPage() {
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       JegdStorage.sincronizarComNuvem().catch(() => { });
-    }, 20000);
+    }, 60000);
 
     const handleFocus = () => {
-      JegdStorage.sincronizarComNuvem(true).catch(() => { });
+      JegdStorage.sincronizarComNuvem(false).catch(() => { });
     };
     window.addEventListener('focus', handleFocus);
 

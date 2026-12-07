@@ -183,6 +183,14 @@ export default function MunicipioLandingPage({ targetSlug }: MunicipioLandingPag
               >
                 <span>Ver Modalidades & Regras</span>
               </Link>
+
+              <Link
+                href={`/eventos?m=${munSlug}&aba=MEDALHAS`}
+                className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-base border border-amber-300/80 flex items-center justify-center gap-2 transition-all duration-200 shadow-2xs"
+              >
+                <Medal className="w-5 h-5 text-amber-600" />
+                <span>Medalhistas</span>
+              </Link>
             </div>
           </div>
 

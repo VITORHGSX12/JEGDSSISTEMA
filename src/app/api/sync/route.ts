@@ -8,11 +8,60 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const municipioId = searchParams.get('municipioId');
+    const incluirFotos = searchParams.get('incluirFotos') !== '0';
+    const since = searchParams.get('since') || '';
 
     const whereMunicipio = municipioId && municipioId !== 'ALL' ? { municipioId } : {};
     const whereAtleta = municipioId && municipioId !== 'ALL' 
       ? { OR: [{ municipioId }, { escola: { municipioId } }] } 
       : {};
+
+    // Checagem ultraleve de versão (count + max updatedAt) para responder ~70 bytes quando nada mudou
+    const [mAgg, eAgg, aAgg, modAgg, rAgg, cAgg, iAgg, uAgg] = await Promise.all([
+      prisma.municipio.aggregate({ _count: true, _max: { updatedAt: true } }),
+      prisma.escola.aggregate({ where: whereMunicipio, _count: true, _max: { updatedAt: true } }),
+      prisma.atleta.aggregate({
+        where: {
+          AND: [
+            whereAtleta,
+            { NOT: { nomeCompleto: { contains: 'TESTE', mode: 'insensitive' } } },
+            { NOT: { id: { contains: 'teste' } } },
+          ],
+        },
+        _count: true,
+        _max: { updatedAt: true },
+      }),
+      prisma.modalidade.aggregate({ _count: true, _max: { updatedAt: true } }),
+      prisma.registroControle.aggregate({ where: whereMunicipio, _count: true, _max: { createdAt: true } }),
+      prisma.comunicado.aggregate({ where: whereMunicipio, _count: true, _max: { dataPublicacao: true } }),
+      prisma.inscricao.aggregate({ where: whereMunicipio, _count: true, _max: { updatedAt: true } }),
+      prisma.usuario.aggregate({ where: whereMunicipio, _count: true, _max: { updatedAt: true } }),
+    ]);
+
+    const ts = (d?: Date | null) => (d ? d.getTime() : 0);
+    const version = [
+      `${mAgg._count}:${ts(mAgg._max.updatedAt)}`,
+      `${eAgg._count}:${ts(eAgg._max.updatedAt)}`,
+      `${aAgg._count}:${ts(aAgg._max.updatedAt)}`,
+      `${modAgg._count}:${ts(modAgg._max.updatedAt)}`,
+      `${rAgg._count}:${ts(rAgg._max.createdAt)}`,
+      `${cAgg._count}:${ts(cAgg._max.dataPublicacao)}`,
+      `${iAgg._count}:${ts(iAgg._max.updatedAt)}`,
+      `${uAgg._count}:${ts(uAgg._max.updatedAt)}`,
+      `m:${municipioId || 'ALL'}`,
+    ].join('|');
+
+    if (since && since === version) {
+      return NextResponse.json(
+        { success: true, unchanged: true, version },
+        {
+          headers: {
+            'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+            Pragma: 'no-cache',
+          },
+        }
+      );
+    }
 
     const [municipios, escolas, atletas, modalidades, registros, comunicados, inscricoes, usuarios] = await Promise.all([
       prisma.municipio.findMany({ orderBy: { nome: 'asc' } }),
@@ -41,6 +90,25 @@ export async function GET(request: Request) {
             { NOT: { nomeCompleto: { contains: 'TESTE', mode: 'insensitive' } } },
             { NOT: { id: { contains: 'teste' } } }
           ]
+        },
+        select: {
+          id: true,
+          municipioId: true,
+          escolaId: true,
+          nomeCompleto: true,
+          dataNascimento: true,
+          sexo: true,
+          semDocumento: true,
+          documentoTipo: true,
+          documentoNumero: true,
+          matricula: true,
+          turma: true,
+          tipoSanguineo: true,
+          consentimentoResponsavel: true,
+          categoria: true,
+          crachaToken: true,
+          fotoUrl: incluirFotos,
+          createdAt: true,
         },
         orderBy: { nomeCompleto: 'asc' }
       }),
@@ -164,8 +232,7 @@ export async function GET(request: Request) {
         crachaToken: a.crachaToken || a.matricula || a.id,
         conferidoPeloCoordenador: todosValidados ? true : undefined,
         modalidadesInscritas: modalidadesDoAtleta,
-        fotoUrl: a.fotoUrl || undefined,
-        documentoUrl: a.documentoUrl || undefined,
+        ...(incluirFotos ? { fotoUrl: (a as any).fotoUrl || undefined } : {}),
         ativo: true,
         createdAt: a.createdAt ? a.createdAt.toISOString() : new Date().toISOString()
       };
@@ -233,6 +300,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         success: true,
+        version,
         data: {
           municipios,
           escolas,

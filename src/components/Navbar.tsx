@@ -154,6 +154,14 @@ export default function Navbar() {
             </Link>
 
             <Link
+              href={`/eventos?m=${munSlug}&aba=MEDALHAS`}
+              className="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-colors bg-amber-50/90 hover:bg-amber-100 text-amber-900 border border-amber-200/80"
+            >
+              <Medal className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
+              <span>Medalhistas</span>
+            </Link>
+
+            <Link
               href={`/modalidades?m=${munSlug}`}
               className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors ${
                 pathname.startsWith('/modalidades')
@@ -291,6 +299,15 @@ export default function Navbar() {
             >
               <Trophy className="w-4 h-4 text-emerald-600" aria-hidden="true" />
               <span>Eventos do Dia & Ranking</span>
+            </Link>
+
+            <Link
+              href={`/eventos?m=${munSlug}&aba=MEDALHAS`}
+              onClick={() => setMenuMobileAberto(false)}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-semibold transition-colors bg-amber-50/90 text-amber-900 hover:bg-amber-100 border border-amber-200/70"
+            >
+              <Medal className="w-4 h-4 text-amber-600" aria-hidden="true" />
+              <span>Medalhistas (Geral & Nominal)</span>
             </Link>
 
             <Link

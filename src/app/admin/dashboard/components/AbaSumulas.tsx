@@ -14,6 +14,7 @@ import {
   ClipboardList,
   BarChart3,
   Wand2,
+  Trophy,
 } from 'lucide-react';
 import { ModalidadeConfig, Escola, Atleta, InscricaoEquipe } from '@/types/jegd';
 import { JegdsRulesService } from '@/services/jegds-rules';
@@ -28,8 +29,11 @@ interface AbaSumulasProps {
   atletas?: Atleta[];
   inscricoes?: InscricaoEquipe[];
   handleGerarListaChamada: (modalidade: ModalidadeConfig, categoria: string, sexo: string, escolaId?: string) => Promise<void> | void;
-  handleGerarCadernoModalidade: (modalidade: ModalidadeConfig, escolaId?: string) => Promise<void> | void;
-  handleGerarCadernoGeralArbitragem: () => Promise<void> | void;
+  handleGerarCadernoModalidade: (modalidade: ModalidadeConfig, escolaId?: string, incluirEspacoFinais?: boolean) => Promise<void> | void;
+  handleGerarCadernoGeralArbitragem: (incluirEspacoFinais?: boolean) => Promise<void> | void;
+  handleGerarCadernoFinaisModalidade?: (modalidade: ModalidadeConfig) => Promise<void> | void;
+  handleGerarCadernoGeralFinais?: () => Promise<void> | void;
+  handleGerarCadernoPistaAtletismo?: (modalidade?: ModalidadeConfig) => Promise<void> | void;
   handleGerarCadernoEscola?: (escola: Escola) => Promise<void> | void;
   handleGerarModeloManual?: (modalidade?: ModalidadeConfig, categoria?: string, sexo?: string) => Promise<void> | void;
 }
@@ -44,11 +48,15 @@ export function AbaSumulas({
   handleGerarListaChamada,
   handleGerarCadernoModalidade,
   handleGerarCadernoGeralArbitragem,
+  handleGerarCadernoFinaisModalidade,
+  handleGerarCadernoGeralFinais,
+  handleGerarCadernoPistaAtletismo,
   handleGerarCadernoEscola,
   handleGerarModeloManual,
 }: AbaSumulasProps) {
   const [secao, setSecao] = useState<SecaoCentral>('RELATORIO_ESCOLA');
   const [escopoSumula, setEscopoSumula] = useState<'ESCOLA' | 'GERAL'>('ESCOLA');
+  const [incluirEspacoFinais, setIncluirEspacoFinais] = useState<boolean>(true);
   const [escolaSelecionadaId, setEscolaSelecionadaId] = useState<string>(escolas[0]?.id || '');
   const [buscaEscola, setBuscaEscola] = useState<string>('');
   const [gerandoId, setGerandoId] = useState<string | null>(null);
@@ -643,15 +651,39 @@ export function AbaSumulas({
               </div>
 
               {escopoSumula === 'GERAL' ? (
-                <button
-                  type="button"
-                  disabled={gerandoId === 'geral-arbitragem'}
-                  onClick={() => executarGeracao('geral-arbitragem', handleGerarCadernoGeralArbitragem)}
-                  className="px-4 py-2 rounded-xl bg-[#00A878] hover:bg-[#087A5B] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>{gerandoId === 'geral-arbitragem' ? 'Gerando...' : 'Livro Geral de Arbitragem (1 PDF)'}</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F4F6F8] border border-slate-200 text-xs font-semibold text-[#0F2540] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={incluirEspacoFinais}
+                      onChange={(e) => setIncluirEspacoFinais(e.target.checked)}
+                      className="rounded border-slate-300 text-[#00A878]"
+                    />
+                    <span>Incluir espaço para Finais no caderno</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={gerandoId === 'geral-arbitragem'}
+                    onClick={() => executarGeracao('geral-arbitragem', () => handleGerarCadernoGeralArbitragem(incluirEspacoFinais))}
+                    className="px-4 py-2 rounded-xl bg-[#00A878] hover:bg-[#087A5B] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>{gerandoId === 'geral-arbitragem' ? 'Gerando...' : 'Livro Geral de Arbitragem (1 PDF)'}</span>
+                  </button>
+
+                  {handleGerarCadernoGeralFinais && (
+                    <button
+                      type="button"
+                      disabled={gerandoId === 'geral-finais'}
+                      onClick={() => executarGeracao('geral-finais', handleGerarCadernoGeralFinais)}
+                      className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-2xs"
+                    >
+                      <Trophy className="w-3.5 h-3.5" />
+                      <span>{gerandoId === 'geral-finais' ? 'Gerando...' : 'Caderno Geral de Finais'}</span>
+                    </button>
+                  )}
+                </div>
               ) : (
                 escolaAtiva &&
                 handleGerarCadernoEscola && (
@@ -713,19 +745,59 @@ export function AbaSumulas({
                       </span>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={gerandoId === `cad-${mod.codigo}-${targetEscolaId || 'all'}`}
-                      onClick={() =>
-                        executarGeracao(`cad-${mod.codigo}-${targetEscolaId || 'all'}`, () =>
-                          handleGerarCadernoModalidade(mod, targetEscolaId)
-                        )
-                      }
-                      className="w-full py-2 px-3 rounded-xl bg-[#F4F6F8] hover:bg-[#00A878] text-[#0F2540] hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Layers className="w-3.5 h-3.5" />
-                      <span>Caderno {mod.nome}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={gerandoId === `cad-${mod.codigo}-${targetEscolaId || 'all'}`}
+                        onClick={() =>
+                          executarGeracao(`cad-${mod.codigo}-${targetEscolaId || 'all'}`, () =>
+                            handleGerarCadernoModalidade(mod, targetEscolaId, incluirEspacoFinais)
+                          )
+                        }
+                        className="flex-1 py-2 px-2.5 rounded-xl bg-[#F4F6F8] hover:bg-[#00A878] text-[#0F2540] hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                        <span>Caderno {mod.nome}</span>
+                      </button>
+
+                      {escopoSumula === 'GERAL' && handleGerarCadernoFinaisModalidade && (
+                        <button
+                          type="button"
+                          disabled={gerandoId === `fin-${mod.codigo}`}
+                          onClick={() =>
+                            executarGeracao(`fin-${mod.codigo}`, () =>
+                              handleGerarCadernoFinaisModalidade(mod)
+                            )
+                          }
+                          title={`Gerar Caderno de Finais de ${mod.nome} (Semifinais, 3º Lugar e Final)`}
+                          className="py-2 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-white border border-amber-200 text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
+                        >
+                          <Trophy className="w-3.5 h-3.5" />
+                          <span>Finais</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {escopoSumula === 'GERAL' &&
+                      handleGerarCadernoPistaAtletismo &&
+                      mod.codigo.toLowerCase().includes('atletismo') && (
+                        <button
+                          type="button"
+                          disabled={gerandoId === 'pista-atletismo'}
+                          onClick={() =>
+                            executarGeracao('pista-atletismo', () => handleGerarCadernoPistaAtletismo(mod))
+                          }
+                          className="w-full py-2 px-2.5 rounded-xl bg-[#0F2540] hover:bg-[#17355A] text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                          title="Gera o Caderno de Pista ordenado do Pré-Mirim/Mirim ao Júnior com raias, próxima etapa em branco e folha de Final"
+                        >
+                          <ClipboardList className="w-3.5 h-3.5 text-amber-400" />
+                          <span>
+                            {gerandoId === 'pista-atletismo'
+                              ? 'Gerando Caderno de Pista...'
+                              : 'Caderno de Pista / Raias (Mirim → Júnior)'}
+                          </span>
+                        </button>
+                      )}
                   </div>
 
                   <div className="space-y-1.5 pt-2 border-t border-slate-100">

@@ -61,9 +61,12 @@ export class JegdStorage {
   private static isInitializing = false;
   private static hasInitialized = false;
   private static lastSyncTimestamp = 0;
+  private static lastSyncVersion = '';
+  private static hasLoadedPhotos = false;
+  private static fotosCache = new Map<string, string>();
   private static pendingWrites = 0;
   private static lastWriteFinishedAt = 0;
-  private static readonly SYNC_COOLDOWN_MS = 5000;
+  private static readonly SYNC_COOLDOWN_MS = 30000;
   private static readonly POST_WRITE_GRACE_MS = 4000;
 
   private static async trackWrite<T>(fn: () => Promise<T>): Promise<T> {
@@ -326,8 +329,38 @@ export class JegdStorage {
     }
     this.lastSyncTimestamp = now;
     try {
-      const data = await JegdCloudSync.carregarDadosCloud();
+      const isSuperAdminRoute =
+        typeof window !== 'undefined' && window.location.pathname.startsWith('/admin/super');
+      const isValidarRoute =
+        typeof window !== 'undefined' && window.location.pathname.startsWith('/validar');
+      const precisaFotos = Boolean(this.isAdminAuth() || this.getCurrentEscola() || isValidarRoute);
+      const incluirFotos = Boolean(precisaFotos && (force || !this.hasLoadedPhotos));
+
+      let munAtualId: string | undefined;
+      try {
+        if (!isSuperAdminRoute) {
+          munAtualId = this.getCurrentMunicipio()?.id || undefined;
+        }
+      } catch {}
+
+      const canUseSince = !force && (!precisaFotos || this.hasLoadedPhotos);
+      const resCloud = await JegdCloudSync.carregarDadosCloud({
+        municipioId: munAtualId,
+        incluirFotos,
+        since: canUseSince && this.lastSyncVersion ? this.lastSyncVersion : undefined,
+      });
+      if (!resCloud) return false;
+      if (resCloud.version) {
+        this.lastSyncVersion = resCloud.version;
+      }
+      if (resCloud.unchanged) {
+        return true;
+      }
+      const data = resCloud.data;
       if (!data) return false;
+      if (incluirFotos) {
+        this.hasLoadedPhotos = true;
+      }
       // Se uma escrita iniciou enquanto buscávamos a nuvem, aborta para não sobrescrever a edição do usuário
       if (this.pendingWrites > 0) return false;
 
@@ -356,6 +389,20 @@ export class JegdStorage {
         const deletedRaw = localStorage.getItem(STORAGE_KEYS.DELETED_ATLETAS_IDS);
         const deletedIds: string[] = deletedRaw ? JSON.parse(deletedRaw) : [];
 
+        // Preserva fotos já cacheadas em memória/localStorage quando a sincronização vem sem fotos (incluirFotos=0)
+        const existingRaw = localStorage.getItem(STORAGE_KEYS.ATLETAS);
+        if (existingRaw) {
+          try {
+            const existingArr: Atleta[] = JSON.parse(existingRaw);
+            for (const ex of existingArr) {
+              const f = ex.documentos?.foto3x4 || ex.fotoUrl;
+              if (f && f.length > 50 && !this.fotosCache.has(ex.id)) {
+                this.fotosCache.set(ex.id, f);
+              }
+            }
+          } catch {}
+        }
+
         // Banco central (Neon PostgreSQL) é a fonte única da verdade.
         // Apenas ignora tombstones por ID exato (nunca por matrícula/crachá) e limpa o tombstone assim que o servidor confirmar a exclusão.
         const idsAindaNaNuvem = new Set<string>();
@@ -368,13 +415,19 @@ export class JegdStorage {
             }
             return true;
           })
-          .map((a: Atleta) => ({
-            ...a,
-            documentos: a.documentos || {
-              foto3x4: a.fotoUrl || undefined,
-              documentoIdentidade: a.documentoUrl || undefined,
-            },
-          }));
+          .map((a: Atleta) => {
+            if (a.fotoUrl && a.fotoUrl.length > 50) {
+              this.fotosCache.set(a.id, a.fotoUrl);
+            }
+            const fotoFinal = a.fotoUrl || this.fotosCache.get(a.id) || undefined;
+            return {
+              ...a,
+              fotoUrl: fotoFinal,
+              documentos: a.documentos || {
+                foto3x4: fotoFinal,
+              },
+            };
+          });
 
         if (deletedIds.length > 0) {
           const tombAtualizado = deletedIds.filter(id => idsAindaNaNuvem.has(id));
@@ -745,6 +798,15 @@ export class JegdStorage {
     this.init();
     const data = localStorage.getItem(STORAGE_KEYS.ATLETAS);
     let list: Atleta[] = data ? JSON.parse(data) : [];
+    if (this.fotosCache.size > 0) {
+      list = list.map((a) => {
+        if (a.documentos?.foto3x4 || a.fotoUrl) return a;
+        const cached = this.fotosCache.get(a.id);
+        return cached
+          ? { ...a, fotoUrl: cached, documentos: { ...a.documentos, foto3x4: cached } }
+          : a;
+      });
+    }
     
     if (escolaId) {
       return list.filter(a => a.escolaId === escolaId);
@@ -763,7 +825,12 @@ export class JegdStorage {
     this.init();
     const data = localStorage.getItem(STORAGE_KEYS.ATLETAS);
     const list: Atleta[] = data ? JSON.parse(data) : [];
-    return list.find(a => a.id === id);
+    const found = list.find(a => a.id === id);
+    if (found && !found.documentos?.foto3x4 && this.fotosCache.has(found.id)) {
+      const cached = this.fotosCache.get(found.id);
+      return { ...found, fotoUrl: cached, documentos: { ...found.documentos, foto3x4: cached } };
+    }
+    return found;
   }
 
   /**

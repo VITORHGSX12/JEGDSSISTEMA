@@ -130,6 +130,11 @@ export function AbaEventosCompeticao({
   const [medProva, setMedProva] = useState('');
   const [medTipo, setMedTipo] = useState<'OURO' | 'PRATA' | 'BRONZE'>('OURO');
   const [medAtletaNome, setMedAtletaNome] = useState('');
+  const [buscaMedAdmin, setBuscaMedAdmin] = useState('');
+  const [editMedId, setEditMedId] = useState<string | null>(null);
+  const [editMedAtleta, setEditMedAtleta] = useState('');
+  const [editMedProva, setEditMedProva] = useState('');
+  const [editMedTipo, setEditMedTipo] = useState<'OURO' | 'PRATA' | 'BRONZE'>('OURO');
 
   const [avisoTitulo, setAvisoTitulo] = useState('');
   const [avisoMensagem, setAvisoMensagem] = useState('');
@@ -139,7 +144,11 @@ export function AbaEventosCompeticao({
     const isSilencioso = silencioso === true;
     try {
       if (!isSilencioso) setCarregando(true);
-      const data = await EventosApi.carregar(municipioId, { incluirAtletas: false, nocache: true });
+      const data = await EventosApi.carregar(municipioId, {
+        incluirAtletas: false,
+        incluirAuditoria: true,
+        nocache: !isSilencioso,
+      });
       setBundle(data);
     } catch (err) {
       console.error('Erro ao carregar eventos:', err);
@@ -155,16 +164,10 @@ export function AbaEventosCompeticao({
       if (typeof document !== 'undefined' && document.hidden) return;
       if (salvando) return;
       carregarDados(true);
-    }, 20000);
-
-    const handleFocus = () => {
-      if (!salvando) carregarDados(true);
-    };
-    window.addEventListener('focus', handleFocus);
+    }, 45000);
 
     return () => {
       clearInterval(interval);
-      window.removeEventListener('focus', handleFocus);
     };
   }, [carregarDados, salvando]);
 
@@ -507,6 +510,23 @@ export function AbaEventosCompeticao({
     }
   };
 
+  const handleSalvarEdicaoMedalha = async (id: string) => {
+    try {
+      setSalvando(true);
+      await EventosApi.atualizar('medalha', id, {
+        atletaNome: editMedAtleta.trim() || null,
+        prova: editMedProva.trim() || null,
+        tipo: editMedTipo,
+      });
+      setEditMedId(null);
+      await carregarDados();
+    } catch (err: any) {
+      alert(err.message || 'Erro ao atualizar medalhista');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
   const handleExcluir = async (entidade: string, id: string) => {
     if (!confirm('Deseja realmente remover este item?')) return;
     try {
@@ -567,6 +587,17 @@ export function AbaEventosCompeticao({
           >
             <RefreshCw className={`w-3.5 h-3.5 ${carregando ? 'animate-spin' : ''}`} />
           </button>
+
+          <a
+            href="/eventos?aba=MEDALHAS"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-bold flex items-center gap-1"
+            title="Abrir Medalhistas (Geral e Nominal)"
+          >
+            <Medal className="w-3 h-3 text-amber-600" />
+            <span>Medalhistas</span>
+          </a>
 
           <a
             href="/eventos"
@@ -1293,9 +1324,20 @@ export function AbaEventosCompeticao({
             <div className="space-y-4">
               {quadroMedalhas.length > 0 && (
                 <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-2.5">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-[#0F2540]">
-                    Quadro Geral de Medalhas
-                  </h4>
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-[#0F2540]">
+                      Quadro Geral de Medalhas (Por Escola)
+                    </h4>
+                    <a
+                      href="/eventos?aba=MEDALHAS"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] font-bold text-[#087A5B] hover:underline flex items-center gap-1"
+                    >
+                      <span>Ver Portal Público</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
                   {quadroMedalhas.map((q, i) => (
                     <div key={q.escolaId} className="flex items-center justify-between text-xs py-2 border-b border-slate-100 last:border-0">
                       <span className="font-bold text-[#0F2540]">{i + 1}º {q.escolaSigla}</span>
@@ -1312,7 +1354,7 @@ export function AbaEventosCompeticao({
 
               <form onSubmit={handleLancarMedalha} className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-3">
                 <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                  Lançamento Avulso (1 Medalha Isolada)
+                  Lançamento Avulso (1 Medalha Isolada — Geral & Nominal)
                 </h3>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="col-span-2">
@@ -1349,8 +1391,34 @@ export function AbaEventosCompeticao({
                     </select>
                   </div>
                   <div>
-                    <label className="text-[11px] font-bold text-slate-500 block mb-1">Prova / Atleta (Opcional)</label>
+                    <label className="text-[11px] font-bold text-slate-500 block mb-1">Naipe</label>
+                    <select value={medSexo} onChange={(e) => setMedSexo(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white">
+                      <option value="MASCULINO">Masculino</option>
+                      <option value="FEMININO">Feminino</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-500 block mb-1">Prova (Opcional)</label>
                     <input type="text" value={medProva} onChange={(e) => setMedProva(e.target.value)} placeholder="Ex.: 100m Rasos" className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold" />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-500 block mb-1">Nome do Atleta / Equipe</label>
+                    <input
+                      type="text"
+                      list="lista-atletas-medalha-avulsa"
+                      value={medAtletaNome}
+                      onChange={(e) => setMedAtletaNome(e.target.value)}
+                      placeholder="Ex.: Maria Clara Silva"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
+                    />
+                    <datalist id="lista-atletas-medalha-avulsa">
+                      {atletas
+                        .filter((a) => !medEscolaId || a.escolaId === medEscolaId)
+                        .slice(0, 120)
+                        .map((a) => (
+                          <option key={a.id} value={a.nomeCompleto} />
+                        ))}
+                    </datalist>
                   </div>
                 </div>
                 <button type="submit" disabled={salvando} className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
@@ -1444,6 +1512,151 @@ export function AbaEventosCompeticao({
               ))}
             </div>
           </div>
+          </div>
+
+          {/* LISTA NOMINAL DE MEDALHISTAS (CONFERÊNCIA & EDIÇÃO) */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h4 className="text-xs font-black uppercase tracking-wider text-[#0F2540] flex items-center gap-2">
+                <Medal className="w-4 h-4 text-amber-500" />
+                <span>Medalhistas Nominais Registrados ({bundle.medalhas.length})</span>
+              </h4>
+              <input
+                type="text"
+                value={buscaMedAdmin}
+                onChange={(e) => setBuscaMedAdmin(e.target.value)}
+                placeholder="Filtrar por atleta, escola, modalidade ou prova..."
+                className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-medium w-full sm:w-72"
+              />
+            </div>
+
+            {bundle.medalhas.length === 0 ? (
+              <p className="text-xs text-slate-500 py-3">Nenhuma medalha lançada até o momento.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3">Medalha</th>
+                      <th className="py-2.5 px-3">Atleta / Equipe</th>
+                      <th className="py-2.5 px-3">Escola</th>
+                      <th className="py-2.5 px-3">Modalidade / Prova</th>
+                      <th className="py-2.5 px-3">Cat. / Naipe</th>
+                      <th className="py-2.5 px-3 text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {bundle.medalhas
+                      .filter((m) => {
+                        const t = buscaMedAdmin.trim().toLowerCase();
+                        if (!t) return true;
+                        return [m.atletaNome || '', m.escolaNome, m.escolaSigla || '', m.modalidadeNome, m.prova || '']
+                          .join(' ')
+                          .toLowerCase()
+                          .includes(t);
+                      })
+                      .map((m) => {
+                        const emEdicao = editMedId === m.id;
+                        const medalIcon = m.tipo === 'OURO' ? '🥇' : m.tipo === 'PRATA' ? '🥈' : '🥉';
+                        return (
+                          <tr key={m.id} className="hover:bg-slate-50/70">
+                            <td className="py-2.5 px-3 font-bold whitespace-nowrap">
+                              {emEdicao ? (
+                                <select
+                                  value={editMedTipo}
+                                  onChange={(e) => setEditMedTipo(e.target.value as any)}
+                                  className="px-2 py-1 rounded border border-slate-200 text-xs bg-white"
+                                >
+                                  <option value="OURO">🥇 Ouro</option>
+                                  <option value="PRATA">🥈 Prata</option>
+                                  <option value="BRONZE">🥉 Bronze</option>
+                                </select>
+                              ) : (
+                                <span>{medalIcon} {m.tipo}</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 font-bold text-[#0F2540]">
+                              {emEdicao ? (
+                                <input
+                                  type="text"
+                                  value={editMedAtleta}
+                                  onChange={(e) => setEditMedAtleta(e.target.value)}
+                                  placeholder="Nome do atleta..."
+                                  className="px-2 py-1 rounded border border-slate-200 text-xs w-full min-w-[150px]"
+                                />
+                              ) : (
+                                m.atletaNome || <span className="text-slate-400 font-medium">Equipe ({m.escolaSigla || m.escolaNome})</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600 font-semibold">{m.escolaSigla || m.escolaNome}</td>
+                            <td className="py-2.5 px-3">
+                              <span className="font-bold text-[#087A5B]">{m.modalidadeNome}</span>
+                              {emEdicao ? (
+                                <input
+                                  type="text"
+                                  value={editMedProva}
+                                  onChange={(e) => setEditMedProva(e.target.value)}
+                                  placeholder="Prova (opcional)"
+                                  className="mt-1 px-2 py-1 rounded border border-slate-200 text-[11px] w-full"
+                                />
+                              ) : (
+                                m.prova && <span className="block text-[11px] text-slate-500">{m.prova}</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">
+                              {m.categoria} · {m.sexo === 'FEMININO' ? 'F' : 'M'}
+                            </td>
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              {emEdicao ? (
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={salvando}
+                                    onClick={() => handleSalvarEdicaoMedalha(m.id)}
+                                    className="px-2 py-1 rounded bg-[#00A878] text-white text-[11px] font-bold cursor-pointer"
+                                  >
+                                    Salvar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditMedId(null)}
+                                    className="px-2 py-1 rounded bg-slate-100 text-slate-600 text-[11px] font-semibold cursor-pointer"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditMedId(m.id);
+                                      setEditMedAtleta(m.atletaNome || '');
+                                      setEditMedProva(m.prova || '');
+                                      setEditMedTipo((m.tipo as any) || 'OURO');
+                                    }}
+                                    className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                                  >
+                                    Editar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleExcluir('medalha', m.id)}
+                                    className="p-1 text-rose-500 hover:bg-rose-50 rounded cursor-pointer"
+                                    title="Remover medalha"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}

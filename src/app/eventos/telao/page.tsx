@@ -142,7 +142,7 @@ export default function TelaoEventosPage() {
 
   const carregar = useCallback(async () => {
     try {
-      const data = await EventosApi.carregar(municipioId, { incluirAtletas: false, nocache: true });
+      const data = await EventosApi.carregar(municipioId, { incluirAtletas: false });
       setBundle(data);
     } catch (err) {
       console.error('Erro ao atualizar telão:', err);
@@ -154,7 +154,7 @@ export default function TelaoEventosPage() {
     const id = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       carregar();
-    }, 8000);
+    }, 25000);
     return () => clearInterval(id);
   }, [carregar]);
 

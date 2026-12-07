@@ -9,6 +9,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const municipioId = searchParams.get('municipioId');
     const incluirAtletas = searchParams.get('incluirAtletas') !== '0';
+    const incluirAuditoria = searchParams.get('incluirAuditoria') === '1';
     const noCache = searchParams.get('nocache') === '1';
     const where = municipioId && municipioId !== 'ALL' ? { municipioId } : {};
 
@@ -39,6 +40,24 @@ export async function GET(request: Request) {
       }),
       prisma.chaveamentoEvento.findMany({
         where,
+        select: {
+          id: true,
+          municipioId: true,
+          modalidadeCodigo: true,
+          modalidadeNome: true,
+          categoria: true,
+          sexo: true,
+          prova: true,
+          formato: true,
+          seed: true,
+          status: true,
+          criadoPor: true,
+          congeladoEm: true,
+          auditoriaJson: incluirAuditoria,
+          estruturaJson: true,
+          createdAt: true,
+          updatedAt: true,
+        },
         orderBy: { createdAt: 'desc' },
       }),
       incluirAtletas
@@ -459,6 +478,9 @@ export async function PATCH(request: Request) {
         break;
       case 'artilharia':
         result = await prisma.artilhariaEvento.update({ where: { id }, data: dados });
+        break;
+      case 'medalha':
+        result = await prisma.medalhaEvento.update({ where: { id }, data: dados });
         break;
       case 'aviso':
         result = await prisma.avisoTelao.update({ where: { id }, data: dados });

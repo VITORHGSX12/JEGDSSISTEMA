@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   Trophy,
   Newspaper,
@@ -78,8 +79,28 @@ const ETAPAS_DIA_CONFIG = [
   { id: 'TODAS', etapa: null as number | null, label: 'Todas as Etapas', sub: 'Todas as modalidades' },
 ] as const;
 
+const ABAS_VALIDAS: AbaPublica[] = ['COBERTURA', 'ATLETAS_DIA', 'JOGOS', 'TABELAS', 'ARTILHARIA', 'MEDALHAS'];
+
+function SyncAbaFromUrl({ onAbaUrl }: { onAbaUrl: (aba: AbaPublica) => void }) {
+  const searchParams = useSearchParams();
+  const abaParam = searchParams.get('aba')?.toUpperCase() as AbaPublica | undefined;
+
+  useEffect(() => {
+    if (abaParam && ABAS_VALIDAS.includes(abaParam)) {
+      onAbaUrl(abaParam);
+    }
+  }, [abaParam, onAbaUrl]);
+
+  return null;
+}
+
 export default function EventosDoDiaPage() {
   const [aba, setAba] = useState<AbaPublica>('COBERTURA');
+  const [modoMedalhas, setModoMedalhas] = useState<'AMBOS' | 'GERAL' | 'NOMINAL'>('AMBOS');
+  const [buscaMedalha, setBuscaMedalha] = useState('');
+  const [filtroMedEscola, setFiltroMedEscola] = useState('TODAS');
+  const [filtroMedMod, setFiltroMedMod] = useState('TODAS');
+  const [filtroMedTipo, setFiltroMedTipo] = useState<'TODOS' | 'OURO' | 'PRATA' | 'BRONZE'>('TODOS');
   const [filtroMod, setFiltroMod] = useState<string>('TODAS');
   const [filtroNoticiaTag, setFiltroNoticiaTag] = useState<string>('TODAS');
   const [etapaAtletas, setEtapaAtletas] = useState<string>('ETAPA1');
@@ -114,18 +135,27 @@ export default function EventosDoDiaPage() {
   }, []);
 
   const carregar = useCallback(
-    async (silencioso = false) => {
+    async (silencioso = false, forcarAtletas = false) => {
       try {
         if (!silencioso) setCarregando(true);
-        const data = await EventosApi.carregar(municipioId);
-        setBundle(data);
+        const precisaAtletas = forcarAtletas || aba === 'ATLETAS_DIA';
+        const data = await EventosApi.carregar(municipioId, {
+          incluirAtletas: precisaAtletas,
+        });
+        setBundle((prev) => ({
+          ...data,
+          atletasParticipantes:
+            data.atletasParticipantes && data.atletasParticipantes.length > 0
+              ? data.atletasParticipantes
+              : prev.atletasParticipantes,
+        }));
       } catch (err) {
         console.error('Erro ao buscar eventos:', err);
       } finally {
         if (!silencioso) setCarregando(false);
       }
     },
-    [municipioId]
+    [municipioId, aba]
   );
 
   useEffect(() => {
@@ -133,7 +163,7 @@ export default function EventosDoDiaPage() {
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       carregar(true);
-    }, 45000);
+    }, 60000);
     return () => clearInterval(interval);
   }, [carregar]);
 
@@ -155,6 +185,56 @@ export default function EventosDoDiaPage() {
   const mataMata = useMemo(() => bundle.partidas.filter((p) => p.fase !== 'GRUPOS'), [bundle.partidas]);
   const artilhariaAgrupada = useMemo(() => agruparArtilhariaPorModalidade(bundle.artilharia), [bundle.artilharia]);
   const quadroMedalhas = useMemo(() => calcularQuadroMedalhas(bundle.medalhas), [bundle.medalhas]);
+
+  const escolasComMedalha = useMemo(() => {
+    const mapa = new Map<string, string>();
+    bundle.medalhas.forEach((m) => {
+      mapa.set(m.escolaId, m.escolaSigla ? `${m.escolaNome} (${m.escolaSigla})` : m.escolaNome);
+    });
+    return Array.from(mapa.entries()).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+  }, [bundle.medalhas]);
+
+  const modalidadesComMedalha = useMemo(() => {
+    const set = new Set<string>();
+    bundle.medalhas.forEach((m) => {
+      if (m.modalidadeNome) set.add(m.modalidadeNome);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [bundle.medalhas]);
+
+  const medalhasNominaisFiltradas = useMemo(() => {
+    const ordemTipo: Record<string, number> = { OURO: 1, PRATA: 2, BRONZE: 3 };
+    const termo = buscaMedalha.trim().toLowerCase();
+
+    return [...bundle.medalhas]
+      .filter((m) => {
+        if (filtroMedEscola !== 'TODAS' && m.escolaId !== filtroMedEscola) return false;
+        if (filtroMedMod !== 'TODAS' && m.modalidadeNome !== filtroMedMod) return false;
+        if (filtroMedTipo !== 'TODOS' && (m.tipo || '').toUpperCase() !== filtroMedTipo) return false;
+        if (termo) {
+          const texto = [
+            m.atletaNome || '',
+            m.escolaNome,
+            m.escolaSigla || '',
+            m.modalidadeNome,
+            m.prova || '',
+            m.categoria,
+          ]
+            .join(' ')
+            .toLowerCase();
+          if (!texto.includes(termo)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const diffTipo = (ordemTipo[(a.tipo || '').toUpperCase()] ?? 9) - (ordemTipo[(b.tipo || '').toUpperCase()] ?? 9);
+        if (diffTipo !== 0) return diffTipo;
+        const diffMod = (a.modalidadeNome || '').localeCompare(b.modalidadeNome || '', 'pt-BR');
+        if (diffMod !== 0) return diffMod;
+        return (a.atletaNome || a.escolaNome).localeCompare(b.atletaNome || b.escolaNome, 'pt-BR');
+      });
+  }, [bundle.medalhas, buscaMedalha, filtroMedEscola, filtroMedMod, filtroMedTipo]);
+
   const avisosAtivos = useMemo(
     () => bundle.avisos.filter((a) => a.ativo && a.tipo !== 'VIDEO'),
     [bundle.avisos]
@@ -331,6 +411,9 @@ export default function EventosDoDiaPage() {
 
   return (
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 w-full">
+      <Suspense fallback={null}>
+        <SyncAbaFromUrl onAbaUrl={setAba} />
+      </Suspense>
       {/* ============================================================ */}
       {/* TOPO INSTITUCIONAL COM BREADCRUMB + DATA + AÇÕES             */}
       {/* ============================================================ */}
@@ -360,6 +443,19 @@ export default function EventosDoDiaPage() {
               </span>
             </span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setAba('MEDALHAS')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors border ${
+              aba === 'MEDALHAS'
+                ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                : 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-900'
+            }`}
+          >
+            <Medal className="w-3.5 h-3.5" />
+            <span>Medalhistas ({bundle.medalhas.length})</span>
+          </button>
 
           <button
             type="button"
@@ -707,7 +803,7 @@ export default function EventosDoDiaPage() {
                     onClick={() => setAba('MEDALHAS')}
                     className="text-[11px] font-bold text-[#087A5B] hover:underline cursor-pointer"
                   >
-                    Ver quadro →
+                    Geral e Nominal →
                   </button>
                 </div>
                 <div className="space-y-2">
@@ -1146,50 +1242,270 @@ export default function EventosDoDiaPage() {
       )}
 
       {/* ============================================================ */}
-      {/* ABA 5: QUADRO DE MEDALHAS */}
+      {/* ABA 5: QUADRO DE MEDALHAS (GERAL E NOMINAL)                  */}
       {/* ============================================================ */}
       {aba === 'MEDALHAS' && (
-        <div>
-          {quadroMedalhas.length === 0 ? (
+        <div className="space-y-5">
+          {bundle.medalhas.length === 0 ? (
             <div className="bg-white border border-[#E2EAE5] rounded-2xl p-10 text-center text-sm text-slate-500">
-              O Quadro Geral de Medalhas será atualizado conforme as premiações das etapas.
+              O Quadro Geral e Nominal de Medalhistas será atualizado conforme as premiações das etapas.
             </div>
           ) : (
-            <div className="bg-white border border-[#E2EAE5] rounded-2xl overflow-hidden shadow-2xs">
-              <div className="px-5 py-3.5 bg-[#F7F9F8] border-b border-[#E2EAE5] flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#17221D] flex items-center gap-2">
-                  <Medal className="w-4 h-4 text-amber-500" />
-                  <span>Quadro Geral de Medalhas</span>
-                </h3>
-                <span className="text-xs text-slate-500">Ouro → Prata → Bronze</span>
+            <>
+              {/* Barra de Resumo + Seletor Geral / Nominal */}
+              <div className="bg-white border border-[#E2EAE5] rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1">
+                  <div className="rounded-xl bg-[#F7F9F8] border border-[#E2EAE5] px-3.5 py-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total de Medalhas</p>
+                    <p className="text-xl font-black text-[#17221D] tabular-nums">{bundle.medalhas.length}</p>
+                  </div>
+                  <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 px-3.5 py-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">🥇 Ouros</p>
+                    <p className="text-xl font-black text-amber-700 tabular-nums">
+                      {bundle.medalhas.filter((m) => (m.tipo || '').toUpperCase() === 'OURO').length}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">🥈 Pratas</p>
+                    <p className="text-xl font-black text-slate-600 tabular-nums">
+                      {bundle.medalhas.filter((m) => (m.tipo || '').toUpperCase() === 'PRATA').length}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-orange-50/60 border border-orange-200/80 px-3.5 py-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">🥉 Bronzes</p>
+                    <p className="text-xl font-black text-amber-800 tabular-nums">
+                      {bundle.medalhas.filter((m) => (m.tipo || '').toUpperCase() === 'BRONZE').length}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 bg-[#F7F9F8] p-1 rounded-xl border border-[#E2EAE5] self-start lg:self-center">
+                  {(
+                    [
+                      { id: 'AMBOS', label: 'Geral + Nominal' },
+                      { id: 'GERAL', label: 'Quadro Geral (Escolas)' },
+                      { id: 'NOMINAL', label: 'Lista Nominal (Atletas)' },
+                    ] as const
+                  ).map((mOpt) => (
+                    <button
+                      key={mOpt.id}
+                      type="button"
+                      onClick={() => setModoMedalhas(mOpt.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                        modoMedalhas === mOpt.id
+                          ? 'bg-[#0B4F35] text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-[#17221D] hover:bg-white'
+                      }`}
+                    >
+                      {mOpt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-slate-50 text-slate-500 uppercase text-xs font-bold border-b border-slate-200">
-                    <tr>
-                      <th className="py-3 px-4">Pos.</th>
-                      <th className="py-3 px-4">Escola</th>
-                      <th className="py-3 px-3 text-center">🥇 Ouro</th>
-                      <th className="py-3 px-3 text-center">🥈 Prata</th>
-                      <th className="py-3 px-3 text-center">🥉 Bronze</th>
-                      <th className="py-3 px-4 text-center">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {quadroMedalhas.map((row, idx) => (
-                      <tr key={row.escolaId} className={idx === 0 ? 'bg-amber-50/40' : ''}>
-                        <td className="py-3 px-4 font-bold text-slate-600">{idx + 1}º</td>
-                        <td className="py-3 px-4 font-bold text-[#17221D]">{row.escolaNome}</td>
-                        <td className="py-3 px-3 text-center font-black text-amber-600">{row.ouro}</td>
-                        <td className="py-3 px-3 text-center font-bold text-slate-500">{row.prata}</td>
-                        <td className="py-3 px-3 text-center font-bold text-amber-800">{row.bronze}</td>
-                        <td className="py-3 px-4 text-center font-black text-[#087A5B]">{row.total}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+
+              {/* 1. QUADRO GERAL POR ESCOLA */}
+              {(modoMedalhas === 'AMBOS' || modoMedalhas === 'GERAL') && (
+                <div className="bg-white border border-[#E2EAE5] rounded-2xl overflow-hidden shadow-2xs">
+                  <div className="px-5 py-3.5 bg-[#F7F9F8] border-b border-[#E2EAE5] flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-[#17221D] flex items-center gap-2">
+                      <Medal className="w-4 h-4 text-amber-500" />
+                      <span>Quadro Geral de Medalhas por Escola</span>
+                    </h3>
+                    <span className="text-xs text-slate-500">
+                      Critério olímpico (Ouro → Prata → Bronze) · Clique na escola para filtrar a lista nominal
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-slate-50 text-slate-500 uppercase text-xs font-bold border-b border-slate-200">
+                        <tr>
+                          <th className="py-3 px-4">Pos.</th>
+                          <th className="py-3 px-4">Escola</th>
+                          <th className="py-3 px-3 text-center">🥇 Ouro</th>
+                          <th className="py-3 px-3 text-center">🥈 Prata</th>
+                          <th className="py-3 px-3 text-center">🥉 Bronze</th>
+                          <th className="py-3 px-4 text-center">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {quadroMedalhas.map((row, idx) => {
+                          const selecionada = filtroMedEscola === row.escolaId;
+                          return (
+                            <tr
+                              key={row.escolaId}
+                              onClick={() =>
+                                setFiltroMedEscola((prev) => (prev === row.escolaId ? 'TODAS' : row.escolaId))
+                              }
+                              className={`cursor-pointer transition-colors ${
+                                selecionada
+                                  ? 'bg-emerald-50/80'
+                                  : idx === 0
+                                  ? 'bg-amber-50/40 hover:bg-amber-50/70'
+                                  : 'hover:bg-slate-50/70'
+                              }`}
+                            >
+                              <td className="py-3 px-4 font-bold text-slate-600">{idx + 1}º</td>
+                              <td className="py-3 px-4 font-bold text-[#17221D]">
+                                {row.escolaNome}
+                                {row.escolaSigla && row.escolaSigla !== row.escolaNome && (
+                                  <span className="ml-2 text-xs font-semibold text-slate-400">({row.escolaSigla})</span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 text-center font-black text-amber-600 tabular-nums">{row.ouro}</td>
+                              <td className="py-3 px-3 text-center font-bold text-slate-500 tabular-nums">{row.prata}</td>
+                              <td className="py-3 px-3 text-center font-bold text-amber-800 tabular-nums">{row.bronze}</td>
+                              <td className="py-3 px-4 text-center font-black text-[#087A5B] tabular-nums">{row.total}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* 2. LISTA NOMINAL DE MEDALHISTAS */}
+              {(modoMedalhas === 'AMBOS' || modoMedalhas === 'NOMINAL') && (
+                <div className="bg-white border border-[#E2EAE5] rounded-2xl overflow-hidden shadow-2xs">
+                  <div className="px-5 py-4 bg-[#F7F9F8] border-b border-[#E2EAE5] space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-[#17221D] flex items-center gap-2">
+                        <User className="w-4 h-4 text-[#087A5B]" />
+                        <span>Medalhistas Nominais (Por Atleta, Modalidade e Prova)</span>
+                        <span className="px-2 py-0.5 rounded-full bg-white border border-[#DCE5DF] text-[11px] font-bold text-[#0B4F35] tabular-nums">
+                          {medalhasNominaisFiltradas.length}
+                        </span>
+                      </h3>
+                      {(buscaMedalha || filtroMedEscola !== 'TODAS' || filtroMedMod !== 'TODAS' || filtroMedTipo !== 'TODOS') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBuscaMedalha('');
+                            setFiltroMedEscola('TODAS');
+                            setFiltroMedMod('TODAS');
+                            setFiltroMedTipo('TODOS');
+                          }}
+                          className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+                        >
+                          Limpar filtros
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={buscaMedalha}
+                          onChange={(e) => setBuscaMedalha(e.target.value)}
+                          placeholder="Buscar atleta, escola ou prova..."
+                          className="w-full pl-8 pr-3 py-2 rounded-xl border border-[#DCE5DF] bg-white text-xs font-medium text-[#17221D]"
+                        />
+                      </div>
+
+                      <select
+                        value={filtroMedEscola}
+                        onChange={(e) => setFiltroMedEscola(e.target.value)}
+                        className="px-3 py-2 rounded-xl border border-[#DCE5DF] bg-white text-xs font-semibold text-[#17221D]"
+                      >
+                        <option value="TODAS">Todas as Escolas</option>
+                        {escolasComMedalha.map(([id, label]) => (
+                          <option key={id} value={id}>{label}</option>
+                        ))}
+                      </select>
+
+                      <select
+                        value={filtroMedMod}
+                        onChange={(e) => setFiltroMedMod(e.target.value)}
+                        className="px-3 py-2 rounded-xl border border-[#DCE5DF] bg-white text-xs font-semibold text-[#17221D]"
+                      >
+                        <option value="TODAS">Todas as Modalidades</option>
+                        {modalidadesComMedalha.map((modNome) => (
+                          <option key={modNome} value={modNome}>{modNome}</option>
+                        ))}
+                      </select>
+
+                      <select
+                        value={filtroMedTipo}
+                        onChange={(e) => setFiltroMedTipo(e.target.value as any)}
+                        className="px-3 py-2 rounded-xl border border-[#DCE5DF] bg-white text-xs font-semibold text-[#17221D]"
+                      >
+                        <option value="TODOS">Todas as Medalhas (🥇🥈🥉)</option>
+                        <option value="OURO">🥇 Somente Ouro</option>
+                        <option value="PRATA">🥈 Somente Prata</option>
+                        <option value="BRONZE">🥉 Somente Bronze</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {medalhasNominaisFiltradas.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-slate-500">
+                      Nenhum medalhista encontrado com os filtros atuais.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs sm:text-sm text-left">
+                        <thead className="bg-slate-50 text-slate-500 uppercase text-[11px] font-bold border-b border-slate-200">
+                          <tr>
+                            <th className="py-3 px-4">Medalha</th>
+                            <th className="py-3 px-4">Atleta / Equipe Premiada</th>
+                            <th className="py-3 px-4">Escola</th>
+                            <th className="py-3 px-4">Modalidade / Prova</th>
+                            <th className="py-3 px-4">Categoria / Naipe</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {medalhasNominaisFiltradas.map((m) => {
+                            const tipoUp = (m.tipo || '').toUpperCase();
+                            const badge =
+                              tipoUp === 'OURO'
+                                ? { emoji: '🥇', label: 'Ouro', cls: 'bg-amber-100 text-amber-800 border-amber-300' }
+                                : tipoUp === 'PRATA'
+                                ? { emoji: '🥈', label: 'Prata', cls: 'bg-slate-100 text-slate-700 border-slate-300' }
+                                : { emoji: '🥉', label: 'Bronze', cls: 'bg-orange-100 text-amber-900 border-orange-300' };
+
+                            return (
+                              <tr key={m.id} className="hover:bg-slate-50/70">
+                                <td className="py-3 px-4 whitespace-nowrap">
+                                  <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-black ${badge.cls}`}>
+                                    <span>{badge.emoji}</span>
+                                    <span>{badge.label}</span>
+                                  </span>
+                                </td>
+                                <td className="py-3 px-4">
+                                  <p className="font-bold text-[#17221D]">
+                                    {m.atletaNome?.trim() ? m.atletaNome : `Equipe ${m.escolaSigla || m.escolaNome}`}
+                                  </p>
+                                  {!m.atletaNome?.trim() && (
+                                    <span className="text-[10px] font-semibold text-slate-400">Premiação coletiva / escolar</span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-4 font-semibold text-slate-700">
+                                  {m.escolaNome}
+                                  {m.escolaSigla && m.escolaSigla !== m.escolaNome && (
+                                    <span className="ml-1.5 text-xs text-slate-400">({m.escolaSigla})</span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-4">
+                                  <span className="font-bold text-[#0B4F35]">{m.modalidadeNome}</span>
+                                  {m.prova && (
+                                    <span className="block text-xs text-slate-500">{m.prova}</span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-4 text-xs font-semibold text-slate-600 whitespace-nowrap">
+                                  {m.categoria} · {m.sexo === 'FEMININO' ? 'Feminino' : 'Masculino'}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

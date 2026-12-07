@@ -175,6 +175,50 @@ export function gerarPdfChaveamentoOficial(
           y += 4;
         }
       }
+
+      // Espaço dedicado na ficha de pista para registrar os finalistas e pódio (1º, 2º, 3º)
+      const jaTemFinal = fases.some((f) => f.tipo === 'FINAL');
+      if (!jaTemFinal || !pr.finalizada) {
+        ensureSpace(26);
+        doc.setFillColor(255, 251, 235);
+        doc.setDrawColor(252, 211, 77);
+        doc.roundedRect(margin, y, pageWidth - margin * 2, 22, 1.5, 1.5, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(146, 64, 14);
+        doc.text(
+          !jaTemFinal
+            ? 'FICHA DE PISTA — FINALISTAS CLASSIFICADOS & PÓDIO DA PROVA:'
+            : 'FICHA DE PISTA — RESULTADO FINAL & PÓDIO OFICIAL:',
+          margin + 3,
+          y + 5
+        );
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.2);
+        doc.setTextColor(51, 65, 85);
+        if (!jaTemFinal) {
+          doc.text(
+            'Finalistas: (1) ______________________ (2) ______________________ (3) ______________________ (4) ______________________ (5) ______________________',
+            margin + 3,
+            y + 11.5
+          );
+        } else {
+          doc.text(
+            `Finalistas definidos: ${fases[fases.length - 1].series
+              .flatMap((s) => s.raias.map((r) => `R${r.raia} ${r.atletaNome.split(' ')[0]} (${r.escolaSigla})`))
+              .join('  •  ')}`.slice(0, 125),
+            margin + 3,
+            y + 11.5
+          );
+        }
+        doc.setFont('helvetica', 'bold');
+        doc.text(
+          'PÓDIO:   1º (Ouro): _____________________________   |   2º (Prata): _____________________________   |   3º (Bronze): _____________________________',
+          margin + 3,
+          y + 18
+        );
+        y += 26;
+      }
     }
   }
   // ---- MODO 2: XADREZ (SUÍÇO / BERGER + BUCHHOLZ) ----

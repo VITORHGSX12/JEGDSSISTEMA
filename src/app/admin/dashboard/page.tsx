@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import { JegdStorage } from '@/lib/storage';
 import { JegdPdfGenerator } from '@/lib/pdf-generator';
+import { EventosApi } from '@/lib/eventos-service';
 import {
   Municipio,
   Escola,
@@ -173,14 +174,14 @@ export default function AdminDashboardPage() {
 
     window.addEventListener('jegd-data-synced', handleDataSynced);
 
-    // Sincronização em tempo real a cada 20s e ao voltar para a aba
+    // Sincronização em tempo real a cada 60s (com check leve de versão no servidor) e ao voltar para a aba (com cooldown)
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       JegdStorage.sincronizarComNuvem().catch(() => { });
-    }, 20000);
+    }, 60000);
 
     const handleFocus = () => {
-      JegdStorage.sincronizarComNuvem(true).catch(() => { });
+      JegdStorage.sincronizarComNuvem(false).catch(() => { });
     };
     window.addEventListener('focus', handleFocus);
 
@@ -686,22 +687,84 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleGerarCadernoModalidade = async (mod: ModalidadeConfig, escolaId?: string) => {
+  const carregarPartidasFinaisSeguras = async () => {
+    try {
+      const mun = JegdStorage.getCurrentMunicipio();
+      const bundle = await EventosApi.carregar(mun?.id, { incluirAtletas: false, nocache: true });
+      return bundle.partidas || [];
+    } catch {
+      return [];
+    }
+  };
+
+  const handleGerarCadernoModalidade = async (
+    mod: ModalidadeConfig,
+    escolaId?: string,
+    incluirEspacoFinais: boolean = true
+  ) => {
     const categoriasData = extrairCategoriasData(mod, escolaId);
     const escolaObj = escolaId ? escolas.find(e => e.id === escolaId) : undefined;
     if (escolaObj) {
       await JegdPdfGenerator.gerarCadernoModalidadeCompleto(mod, categoriasData, { escolaFiltro: escolaObj });
     } else {
-      await JegdPdfGenerator.gerarCadernoModalidadeCompleto(mod, categoriasData);
+      const partidasFinais = incluirEspacoFinais ? await carregarPartidasFinaisSeguras() : [];
+      await JegdPdfGenerator.gerarCadernoModalidadeCompleto(mod, categoriasData, {
+        incluirEspacoFinais,
+        partidasFinais,
+      });
     }
   };
 
-  const handleGerarCadernoGeralArbitragem = async () => {
+  const handleGerarCadernoGeralArbitragem = async (incluirEspacoFinais: boolean = true) => {
     const modalidadesCompletas = modalidades.map(mod => ({
       modalidade: mod,
       categoriasData: extrairCategoriasData(mod)
     }));
-    await JegdPdfGenerator.gerarCadernoGeralArbitragem(modalidadesCompletas);
+    const partidasFinais = incluirEspacoFinais ? await carregarPartidasFinaisSeguras() : [];
+    await JegdPdfGenerator.gerarCadernoGeralArbitragem(modalidadesCompletas, {
+      incluirEspacoFinais,
+      partidasFinais,
+    });
+  };
+
+  const handleGerarCadernoFinaisModalidade = async (mod: ModalidadeConfig) => {
+    const categoriasData = extrairCategoriasData(mod);
+    const partidasFinais = await carregarPartidasFinaisSeguras();
+    await JegdPdfGenerator.gerarCadernoFinaisModalidade(mod, categoriasData, partidasFinais);
+  };
+
+  const handleGerarCadernoGeralFinais = async () => {
+    const modalidadesCompletas = modalidades.map(mod => ({
+      modalidade: mod,
+      categoriasData: extrairCategoriasData(mod)
+    }));
+    const partidasFinais = await carregarPartidasFinaisSeguras();
+    await JegdPdfGenerator.gerarCadernoGeralFinais(modalidadesCompletas, partidasFinais);
+  };
+
+  const handleGerarCadernoPistaAtletismo = async (mod?: ModalidadeConfig) => {
+    const modAtletismo =
+      mod ||
+      modalidades.find((m) => m.codigo.toLowerCase().includes('atletismo') || m.nome.toLowerCase().includes('atletismo'));
+    if (!modAtletismo) {
+      alert('Modalidade Atletismo não encontrada.');
+      return;
+    }
+    const categoriasData = extrairCategoriasData(modAtletismo);
+    let chaveamentosAtletismo: any[] = [];
+    try {
+      const mun = JegdStorage.getCurrentMunicipio();
+      const bundle = await EventosApi.carregar(mun?.id, { incluirAtletas: false, nocache: true });
+      chaveamentosAtletismo = (bundle.chaveamentos || []).filter(
+        (c) => c.formato === 'BALIZAMENTO_ATLETISMO'
+      );
+    } catch {}
+    await JegdPdfGenerator.gerarCadernoPistaAtletismo({
+      modalidade: modAtletismo,
+      categoriasData,
+      chaveamentosAtletismo,
+      maxRaias: 5,
+    });
   };
 
   const handleGerarCadernoEscola = async (escola: Escola) => {
@@ -1253,6 +1316,9 @@ export default function AdminDashboardPage() {
           handleGerarListaChamada={handleGerarListaChamada}
           handleGerarCadernoModalidade={handleGerarCadernoModalidade}
           handleGerarCadernoGeralArbitragem={handleGerarCadernoGeralArbitragem}
+          handleGerarCadernoFinaisModalidade={handleGerarCadernoFinaisModalidade}
+          handleGerarCadernoGeralFinais={handleGerarCadernoGeralFinais}
+          handleGerarCadernoPistaAtletismo={handleGerarCadernoPistaAtletismo}
           handleGerarCadernoEscola={handleGerarCadernoEscola}
           handleGerarModeloManual={handleGerarModeloManual}
         />

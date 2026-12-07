@@ -326,11 +326,12 @@ export function formatarDataBR(dataIso: string): string {
 export const EventosApi = {
   async carregar(
     municipioId?: string,
-    opts?: { incluirAtletas?: boolean; nocache?: boolean }
+    opts?: { incluirAtletas?: boolean; incluirAuditoria?: boolean; nocache?: boolean }
   ): Promise<EventosBundle> {
     const params = new URLSearchParams();
     if (municipioId) params.set('municipioId', municipioId);
     if (opts?.incluirAtletas === false) params.set('incluirAtletas', '0');
+    if (opts?.incluirAuditoria) params.set('incluirAuditoria', '1');
     if (opts?.nocache) params.set('nocache', '1');
     const qs = params.toString() ? `?${params.toString()}` : '';
     const res = await fetch(

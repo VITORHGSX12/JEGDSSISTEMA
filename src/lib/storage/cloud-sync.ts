@@ -169,17 +169,37 @@ export class JegdCloudSync {
     }
   }
 
-  static async carregarDadosCloud(): Promise<any | null> {
+  static async carregarDadosCloud(opts?: {
+    municipioId?: string;
+    incluirFotos?: boolean;
+    since?: string;
+  }): Promise<{ unchanged?: boolean; version?: string; data?: any } | null> {
     if (this.isSyncing) return null;
     this.isSyncing = true;
     try {
       if (typeof window === 'undefined') return null;
-      const res = await fetch(`/api/sync?_t=${Date.now()}`, {
+      const params = new URLSearchParams();
+      if (opts?.municipioId && opts.municipioId !== 'ALL') {
+        params.set('municipioId', opts.municipioId);
+      }
+      if (opts?.incluirFotos === false) {
+        params.set('incluirFotos', '0');
+      }
+      if (opts?.since) {
+        params.set('since', opts.since);
+      }
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      const res = await fetch(`/api/sync${qs}`, {
         cache: 'no-store'
       });
       if (!res.ok) return null;
       const json = await res.json();
-      return json.success ? json.data : null;
+      if (!json.success) return null;
+      return {
+        unchanged: Boolean(json.unchanged),
+        version: json.version,
+        data: json.data,
+      };
     } catch {
       return null;
     } finally {

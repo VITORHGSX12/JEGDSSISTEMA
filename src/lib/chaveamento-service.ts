@@ -2642,6 +2642,210 @@ export function calcularPodioAtletismoProva(
   };
 }
 
+/**
+ * Coleta a lista única de atletas que iniciaram a prova (para seleção rápida de finalistas).
+ */
+export function coletarAtletasProvaAtletismo(provaObj: ProvaAtletismoBalizamento): RaiaAtletismo[] {
+  const mapa = new Map<string, RaiaAtletismo>();
+  const fases =
+    provaObj.fases && provaObj.fases.length > 0
+      ? provaObj.fases
+      : [{ numero: 1, nome: 'Fase Inicial', tipo: 'ELIMINATORIA' as const, maxRaias: provaObj.maxRaias || 5, series: provaObj.series }];
+
+  for (const f of fases) {
+    for (const s of f.series) {
+      for (const r of s.raias) {
+        if (!mapa.has(r.atletaId)) {
+          mapa.set(r.atletaId, r);
+        }
+      }
+    }
+  }
+  return Array.from(mapa.values());
+}
+
+/**
+ * Pula diretamente para a fase Final (ou atualiza os finalistas da Final existente)
+ * com base nos atletas escolhidos manualmente na ficha/pista, sem exigir digitação prévia de marcas.
+ */
+export function montarFinalManualAtletismo(
+  provaObj: ProvaAtletismoBalizamento,
+  atletasIdsSelecionados: string[],
+  opcoes?: { maxRaiasFinal?: number; nomeFase?: string }
+): { provaAtualizada: ProvaAtletismoBalizamento; mensagem: string } {
+  const idsUnicos = Array.from(new Set(atletasIdsSelecionados.filter(Boolean)));
+  if (idsUnicos.length === 0) {
+    throw new Error(`Selecione pelo menos 1 atleta finalista para a prova "${provaObj.prova}".`);
+  }
+
+  const provaEmRaias = provaObj.provaEmRaias ?? isProvaEmRaiasAtletismo(provaObj.prova);
+  const maxRaiasFinal = opcoes?.maxRaiasFinal || Math.max(provaObj.maxRaias || 5, idsUnicos.length);
+  const fasesExistentes: FaseAtletismo[] =
+    provaObj.fases && provaObj.fases.length > 0
+      ? provaObj.fases
+      : [
+          {
+            numero: 1,
+            nome: provaObj.series.length <= 1 ? 'Final Direta' : 'Eliminatórias',
+            tipo: provaObj.series.length <= 1 ? 'FINAL' : 'ELIMINATORIA',
+            maxRaias: provaObj.maxRaias || 5,
+            vagasPorTempo: 0,
+            series: provaObj.series,
+          },
+        ];
+
+  const todosAtletas = coletarAtletasProvaAtletismo(provaObj);
+  const mapaAtletas = new Map(todosAtletas.map((a) => [a.atletaId, a]));
+
+  // Preservar marcas/posições já digitadas caso a Final já exista
+  const faseFinalAnterior = fasesExistentes.find((f) => f.tipo === 'FINAL' && f.numero > 1) ||
+    (fasesExistentes.length === 1 && fasesExistentes[0].tipo === 'FINAL' ? fasesExistentes[0] : undefined);
+  const marcasFinalAnterior = new Map<string, RaiaAtletismo>();
+  if (faseFinalAnterior) {
+    for (const s of faseFinalAnterior.series) {
+      for (const r of s.raias) {
+        marcasFinalAnterior.set(r.atletaId, r);
+      }
+    }
+  }
+
+  const idsSet = new Set(idsUnicos);
+  // Atualiza marcação de classificados nas fases anteriores à Final
+  const fasesAnteriores = fasesExistentes
+    .filter((f) => f.tipo !== 'FINAL')
+    .map((f) => ({
+      ...f,
+      series: f.series.map((s) => ({
+        ...s,
+        raias: s.raias.map((r) => ({
+          ...r,
+          classificado: idsSet.has(r.atletaId),
+          tipoClassificacao: idsSet.has(r.atletaId) ? ('Q' as const) : null,
+        })),
+      })),
+    }));
+
+  const finalistasOrdenados = idsUnicos
+    .map((id) => mapaAtletas.get(id))
+    .filter((x): x is RaiaAtletismo => Boolean(x));
+
+  const numeroFinal = fasesAnteriores.length + 1;
+  const nomeFinal = opcoes?.nomeFase || 'Final';
+
+  // Monta as raias da Final (com ordem olímpica quando <= 5 em prova com raias)
+  const raiasFinal: RaiaAtletismo[] = finalistasOrdenados.map((atl, idx) => {
+    const prev = marcasFinalAnterior.get(atl.atletaId);
+    const raiaNum =
+      provaEmRaias && finalistasOrdenados.length <= 5
+        ? ORDEM_RAIAS_OLIMPICA_5[idx] || idx + 1
+        : idx + 1;
+
+    return {
+      raia: raiaNum,
+      atletaId: atl.atletaId,
+      atletaNome: atl.atletaNome,
+      escolaId: atl.escolaId,
+      escolaNome: atl.escolaNome,
+      escolaSigla: atl.escolaSigla,
+      marca: prev?.marca || '',
+      posicao: prev?.posicao ?? null,
+      classificado: true,
+      tipoClassificacao: 'Q',
+    };
+  });
+
+  if (provaEmRaias) {
+    raiasFinal.sort((a, b) => a.raia - b.raia);
+  }
+
+  const faseFinal: FaseAtletismo = {
+    numero: numeroFinal,
+    nome: nomeFinal,
+    tipo: 'FINAL',
+    maxRaias: maxRaiasFinal,
+    vagasPorTempo: 0,
+    series: [
+      {
+        numero: 1,
+        nome: 'Final (Disputa de Medalhas)',
+        fase: nomeFinal,
+        vagasDiretas: Math.min(3, raiasFinal.length),
+        raias: raiasFinal,
+      },
+    ],
+  };
+
+  const novasFases = [...fasesAnteriores, faseFinal];
+
+  return {
+    provaAtualizada: {
+      ...provaObj,
+      provaEmRaias,
+      fases: novasFases,
+      series: faseFinal.series,
+    },
+    mensagem: `Final definida com ${raiasFinal.length} finalista(s).`,
+  };
+}
+
+/**
+ * Define manualmente o pódio (1º, 2º, 3º) na Final do Atletismo a partir da ficha física.
+ */
+export function aplicarPodioManualAtletismo(
+  provaObj: ProvaAtletismoBalizamento,
+  podioIds: { ouroId?: string; prataId?: string; bronzeId?: string }
+): {
+  provaAtualizada: ProvaAtletismoBalizamento;
+  podio: { ouro?: RaiaAtletismo; prata?: RaiaAtletismo; bronze?: RaiaAtletismo };
+} {
+  const todos = coletarAtletasProvaAtletismo(provaObj);
+  const mapa = new Map(todos.map((a) => [a.atletaId, a]));
+
+  const ouro = podioIds.ouroId ? mapa.get(podioIds.ouroId) : undefined;
+  const prata = podioIds.prataId ? mapa.get(podioIds.prataId) : undefined;
+  const bronze = podioIds.bronzeId ? mapa.get(podioIds.bronzeId) : undefined;
+
+  if (!ouro) {
+    throw new Error('Selecione pelo menos o 1º lugar (🥇 Ouro) para confirmar o pódio.');
+  }
+
+  const fases = provaObj.fases && provaObj.fases.length > 0 ? [...provaObj.fases] : [];
+  const ultimaIdx = fases.length - 1;
+  const posPorAtleta = new Map<string, number>();
+  posPorAtleta.set(ouro.atletaId, 1);
+  if (prata && prata.atletaId !== ouro.atletaId) posPorAtleta.set(prata.atletaId, 2);
+  if (bronze && bronze.atletaId !== ouro.atletaId && bronze.atletaId !== prata?.atletaId) {
+    posPorAtleta.set(bronze.atletaId, 3);
+  }
+
+  const atualizarSeries = (series: SerieAtletismo[]) =>
+    series.map((s) => ({
+      ...s,
+      raias: s.raias.map((r) =>
+        posPorAtleta.has(r.atletaId) ? { ...r, posicao: posPorAtleta.get(r.atletaId)! } : r
+      ),
+    }));
+
+  const fasesAtualizadas =
+    ultimaIdx >= 0
+      ? fases.map((f, idx) => (idx === ultimaIdx ? { ...f, series: atualizarSeries(f.series) } : f))
+      : undefined;
+
+  const seriesAtualizadas = atualizarSeries(provaObj.series);
+  const podioFinal = { ouro, prata, bronze };
+
+  return {
+    provaAtualizada: {
+      ...provaObj,
+      ...(fasesAtualizadas ? { fases: fasesAtualizadas } : {}),
+      series: seriesAtualizadas,
+      finalizada: true,
+      podio: podioFinal,
+    },
+    podio: podioFinal,
+  };
+}
+
 // ============================================================
 // 7. XADREZ (FIDE / CBX) — SISTEMA SUÍÇO & BERGER + BUCHHOLZ
 // ============================================================
