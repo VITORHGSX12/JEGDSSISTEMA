@@ -159,17 +159,7 @@ export function AbaEventosCompeticao({
 
   useEffect(() => {
     carregarDados(false);
-
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      if (salvando) return;
-      carregarDados(true);
-    }, 45000);
-
-    return () => {
-      clearInterval(interval);
-    };
-  }, [carregarDados, salvando]);
+  }, [carregarDados]);
 
   const escolasOrdenadas = useMemo(
     () => [...escolas].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),

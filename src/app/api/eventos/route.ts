@@ -161,8 +161,8 @@ export async function GET(request: Request) {
     const headers: HeadersInit = noCache
       ? { 'Cache-Control': 'no-store' }
       : {
-          'Cache-Control': 'public, s-maxage=20, stale-while-revalidate=40',
-          'Vercel-CDN-Cache-Control': 'public, s-maxage=20, stale-while-revalidate=40',
+          'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=120',
+          'Vercel-CDN-Cache-Control': 'public, s-maxage=45, stale-while-revalidate=120',
         };
 
     return NextResponse.json(

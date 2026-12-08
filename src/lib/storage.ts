@@ -66,8 +66,10 @@ export class JegdStorage {
   private static fotosCache = new Map<string, string>();
   private static pendingWrites = 0;
   private static lastWriteFinishedAt = 0;
-  private static readonly SYNC_COOLDOWN_MS = 30000;
+  private static readonly SYNC_COOLDOWN_MS = 120000;
   private static readonly POST_WRITE_GRACE_MS = 4000;
+  private static readonly SESSION_SYNC_TS_KEY = 'jegds_last_sync_ts_v6';
+  private static readonly SESSION_SYNC_VER_KEY = 'jegds_last_sync_ver_v6';
 
   private static async trackWrite<T>(fn: () => Promise<T>): Promise<T> {
     this.pendingWrites++;
@@ -305,8 +307,16 @@ export class JegdStorage {
 
     this.hasInitialized = true;
 
-    // Sincronização em tempo real com o banco de dados central (apenas 1x na inicialização)
-    this.sincronizarComNuvem(false).catch(() => {});
+    // Sincronização inicial apenas em rotas operacionais (/admin, /escola, /validar) ou quando ainda não há cache local
+    const pathAtual = typeof window !== 'undefined' ? (window.location?.pathname || '') : '';
+    const ehRotaOperacional =
+      pathAtual.startsWith('/admin') ||
+      pathAtual.startsWith('/escola') ||
+      pathAtual.startsWith('/validar');
+    const semCacheEscolas = !localStorage.getItem(STORAGE_KEYS.ESCOLAS) || localStorage.getItem(STORAGE_KEYS.ESCOLAS) === '[]';
+    if (ehRotaOperacional || semCacheEscolas) {
+      this.sincronizarComNuvem(false).catch(() => {});
+    }
     } finally {
       this.isInitializing = false;
     }
@@ -321,6 +331,14 @@ export class JegdStorage {
     // Nunca sobrescreve o cache local enquanto há uma gravação em andamento no servidor
     if (this.pendingWrites > 0) return false;
     const now = Date.now();
+    if (!this.lastSyncTimestamp && typeof sessionStorage !== 'undefined') {
+      try {
+        this.lastSyncTimestamp = Number(sessionStorage.getItem(this.SESSION_SYNC_TS_KEY) || '0') || 0;
+        if (!this.lastSyncVersion) {
+          this.lastSyncVersion = sessionStorage.getItem(this.SESSION_SYNC_VER_KEY) || '';
+        }
+      } catch {}
+    }
     if (!force && this.lastWriteFinishedAt > 0 && now - this.lastWriteFinishedAt < this.POST_WRITE_GRACE_MS) {
       return false;
     }
@@ -328,11 +346,16 @@ export class JegdStorage {
       return false;
     }
     this.lastSyncTimestamp = now;
+    if (typeof sessionStorage !== 'undefined') {
+      try {
+        sessionStorage.setItem(this.SESSION_SYNC_TS_KEY, String(now));
+      } catch {}
+    }
     try {
       const isSuperAdminRoute =
-        typeof window !== 'undefined' && window.location.pathname.startsWith('/admin/super');
+        typeof window !== 'undefined' && (window.location?.pathname || '').startsWith('/admin/super');
       const isValidarRoute =
-        typeof window !== 'undefined' && window.location.pathname.startsWith('/validar');
+        typeof window !== 'undefined' && (window.location?.pathname || '').startsWith('/validar');
       const precisaFotos = Boolean(this.isAdminAuth() || this.getCurrentEscola() || isValidarRoute);
       const incluirFotos = Boolean(precisaFotos && (force || !this.hasLoadedPhotos));
 
@@ -352,6 +375,11 @@ export class JegdStorage {
       if (!resCloud) return false;
       if (resCloud.version) {
         this.lastSyncVersion = resCloud.version;
+        if (typeof sessionStorage !== 'undefined') {
+          try {
+            sessionStorage.setItem(this.SESSION_SYNC_VER_KEY, resCloud.version);
+          } catch {}
+        }
       }
       if (resCloud.unchanged) {
         return true;

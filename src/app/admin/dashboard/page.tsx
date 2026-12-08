@@ -174,21 +174,17 @@ export default function AdminDashboardPage() {
 
     window.addEventListener('jegd-data-synced', handleDataSynced);
 
-    // Sincronização em tempo real a cada 60s (com check leve de versão no servidor) e ao voltar para a aba (com cooldown)
-    const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      JegdStorage.sincronizarComNuvem().catch(() => { });
-    }, 60000);
-
-    const handleFocus = () => {
-      JegdStorage.sincronizarComNuvem(false).catch(() => { });
+    // Sincroniza apenas ao voltar para a aba após cooldown de 2min (sem polling contínuo acordando o banco)
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        JegdStorage.sincronizarComNuvem(false).catch(() => { });
+      }
     };
-    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       window.removeEventListener('jegd-data-synced', handleDataSynced);
-      window.removeEventListener('focus', handleFocus);
-      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 

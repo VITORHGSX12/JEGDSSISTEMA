@@ -21,6 +21,7 @@ import {
   Film,
   Trophy,
   Medal,
+  RefreshCw,
 } from 'lucide-react';
 import { JegdStorage } from '@/lib/storage';
 import { EventosBundle, PartidaEventoItem, LinhaClassificacao } from '@/types/eventos';
@@ -93,6 +94,7 @@ export default function TelaoEventosPage() {
 
   const [slideIdx, setSlideIdx] = useState(0);
   const [pausado, setPausado] = useState(false);
+  const [syncIntervaloMs, setSyncIntervaloMs] = useState<number>(60000); // 60s padrão | 180s eco | 0 pausado
   const [segundosPorSlide, setSegundosPorSlide] = useState(12);
   const [temaEscuro, setTemaEscuro] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -150,13 +152,25 @@ export default function TelaoEventosPage() {
   }, [municipioId]);
 
   useEffect(() => {
+    if (autorizadoSemed !== true) return;
     carregar();
+    if (!syncIntervaloMs || syncIntervaloMs <= 0) return;
+
+    // Limite máximo de 4h contínuas para nunca deixar o Telão esquecido consumindo banco 24h
+    const maxCiclos = Math.max(1, Math.ceil((4 * 60 * 60 * 1000) / syncIntervaloMs));
+    let ciclos = 0;
     const id = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      ciclos++;
+      if (ciclos > maxCiclos) {
+        setSyncIntervaloMs(0);
+        clearInterval(id);
+        return;
+      }
       carregar();
-    }, 25000);
+    }, syncIntervaloMs);
     return () => clearInterval(id);
-  }, [carregar]);
+  }, [carregar, autorizadoSemed, syncIntervaloMs]);
 
   // =========================================================================
   // MOTOR EDITORIAL DO TELÃO (ZERO REPETIÇÃO + ROTEIRO EQUILIBRADO)
@@ -1428,6 +1442,28 @@ export default function TelaoEventosPage() {
           <option value={15} className="text-slate-900">15s</option>
           <option value={20} className="text-slate-900">20s</option>
         </select>
+
+        <select
+          value={syncIntervaloMs}
+          onChange={(e) => setSyncIntervaloMs(Number(e.target.value))}
+          className={`text-xs font-bold rounded-lg px-2 py-1.5 focus:outline-none cursor-pointer ${
+            syncIntervaloMs === 0 ? 'bg-amber-500 text-amber-950' : 'bg-white/10 text-white'
+          }`}
+          title="Frequência de atualização dos dados do banco"
+        >
+          <option value={60000} className="text-slate-900">Sync 1m</option>
+          <option value={180000} className="text-slate-900">Eco 3m</option>
+          <option value={0} className="text-slate-900">Sync Off</option>
+        </select>
+
+        <button
+          type="button"
+          onClick={carregar}
+          className="p-2 rounded-xl hover:bg-white/10 cursor-pointer"
+          title="Atualizar placares e notícias agora"
+        >
+          <RefreshCw className="w-4 h-4" />
+        </button>
 
         <button
           type="button"

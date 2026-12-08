@@ -160,10 +160,16 @@ export default function EventosDoDiaPage() {
 
   useEffect(() => {
     carregar(false);
+    let ciclos = 0;
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      ciclos++;
+      if (ciclos > 8) {
+        clearInterval(interval);
+        return;
+      }
       carregar(true);
-    }, 60000);
+    }, 180000);
     return () => clearInterval(interval);
   }, [carregar]);
 
