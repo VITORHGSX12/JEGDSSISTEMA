@@ -25,6 +25,7 @@ import {
 import { Atleta, Escola, InscricaoEquipe, ModalidadeConfig } from '@/types/jegd';
 import { PainelChaveamentoOficial } from './PainelChaveamentoOficial';
 import { LancadorPodioJornalistico } from './LancadorPodioJornalistico';
+import { CerimoniaPremiacaoPainel } from './CerimoniaPremiacaoPainel';
 import {
   EventosBundle,
   PartidaEventoItem,
@@ -1301,6 +1302,14 @@ export function AbaEventosCompeticao({
       {/* ============================================================ */}
       {subAba === 'MEDALHAS' && (
         <div className="space-y-6">
+          {/* Cerimônia de Premiação Editável + Apresentação Progressiva + Arquivo Offline */}
+          <CerimoniaPremiacaoPainel
+            municipioId={municipioId}
+            medalhas={bundle.medalhas}
+            escolas={escolas}
+            atletas={atletas}
+          />
+
           {/* Lançador de Pódio Completo + Manchete Jornalística + Prévia Animada */}
           <LancadorPodioJornalistico
             municipioId={municipioId}

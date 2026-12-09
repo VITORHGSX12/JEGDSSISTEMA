@@ -44,7 +44,7 @@ export function parsePodioConteudo(conteudo?: string | null): DadosPodioJornalis
   }
 }
 
-function formatarTituloProva(prova?: string, modalidadeNome?: string): string {
+export function formatarTituloProva(prova?: string, modalidadeNome?: string): string {
   const raw = (prova || '').trim();
   if (!raw) return (modalidadeNome || 'PÓDIO OFICIAL').toUpperCase();
   const lower = raw.toLowerCase();
@@ -56,7 +56,7 @@ function formatarTituloProva(prova?: string, modalidadeNome?: string): string {
   return raw.toUpperCase();
 }
 
-function formatarCategoriaNaipe(categoria: string, sexo?: string): string {
+export function formatarCategoriaNaipe(categoria: string, sexo?: string): string {
   const cat = (categoria || '').replace(/_/g, '-').toUpperCase();
   const naipe = sexo
     ? sexo.toUpperCase() === 'FEMININO'
@@ -343,16 +343,28 @@ function SilhuetasModalidadeSVG({ modalidadeNome }: { modalidadeNome: string }) 
   );
 }
 
+export type EtapaRevelacaoPodio = 'MISTERIO' | 'BRONZE' | 'PRATA' | 'OURO' | 'COMPLETO';
+
+function degrauEstaRevelado(pos: 1 | 2 | 3, etapa?: EtapaRevelacaoPodio): boolean {
+  if (!etapa || etapa === 'COMPLETO' || etapa === 'OURO') return true;
+  if (etapa === 'MISTERIO') return false;
+  if (etapa === 'BRONZE') return pos === 3;
+  if (etapa === 'PRATA') return pos === 3 || pos === 2;
+  return true;
+}
+
 interface CardPodioJornalisticoProps {
   dados: DadosPodioJornalistico;
   modo?: 'PREVIEW' | 'PORTAL' | 'TELAO';
   temaEscuro?: boolean;
+  etapaRevelacao?: EtapaRevelacaoPodio;
   onClick?: () => void;
 }
 
 export function CardPodioJornalistico({
   dados,
   modo = 'PORTAL',
+  etapaRevelacao = 'COMPLETO',
   onClick,
 }: CardPodioJornalisticoProps) {
   const [animado, setAnimado] = useState(false);
@@ -384,11 +396,17 @@ export function CardPodioJornalistico({
     const ehOuro = pos === 1;
     const ehPrata = pos === 2;
     const labelMedalha = ehOuro ? 'OURO' : ehPrata ? 'PRATA' : 'BRONZE';
+    const revelado = degrauEstaRevelado(pos, etapaRevelacao);
+    const delayEfetivo = etapaRevelacao && etapaRevelacao !== 'COMPLETO' ? 0 : delayMs;
 
-    const nomePrincipal = item
+    const nomePrincipal = !revelado
+      ? '???'
+      : item
       ? (item.atletaNome?.trim() || item.escolaNome || item.escolaSigla).toUpperCase()
       : 'A DEFINIR';
-    const subtituloEscola = item
+    const subtituloEscola = !revelado
+      ? `${pos}º LUGAR • EM SUSPENSE`
+      : item
       ? item.atletaNome?.trim()
         ? item.escolaSigla || item.escolaNome
         : item.escolaSigla !== item.escolaNome
@@ -445,20 +463,37 @@ export function CardPodioJornalistico({
 
     return (
       <div
-        style={{ transitionDelay: `${delayMs}ms` }}
+        style={{ transitionDelay: `${delayEfetivo}ms` }}
         className={`flex flex-col items-center justify-end min-w-0 transition-all duration-700 ease-out ${
           ehOuro ? 'flex-[1.18] z-20 -mx-1 sm:-mx-2' : 'flex-1 z-10'
         } ${animado ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'}`}
       >
-        {/* Medalha metálica grande apoiada no degrau */}
-        <div className={`relative z-20 flex items-center justify-center ${medalhaSize}`}>
+        {/* Medalha metálica grande apoiada no degrau (ou emblema misterioso antes da revelação) */}
+        <div
+          className={`relative z-20 flex items-center justify-center transition-all duration-700 ${medalhaSize} ${
+            revelado ? 'scale-100 opacity-100' : 'scale-90 opacity-75'
+          }`}
+        >
           {/* Brilho discreto atrás da medalha */}
           <div
-            className={`absolute inset-3 rounded-full blur-xl opacity-55 ${
-              ehOuro ? 'bg-amber-300/60' : ehPrata ? 'bg-slate-200/70' : 'bg-orange-300/45'
+            className={`absolute inset-3 rounded-full blur-xl transition-opacity duration-700 ${
+              revelado ? 'opacity-65' : 'opacity-25 animate-pulse'
+            } ${
+              ehOuro ? 'bg-amber-300/70' : ehPrata ? 'bg-slate-200/80' : 'bg-orange-300/55'
             }`}
           />
-          <MedalhaOlimpicaSVG pos={pos} className="relative w-full h-full drop-shadow-md" />
+          {revelado ? (
+            <MedalhaOlimpicaSVG pos={pos} className="relative w-full h-full drop-shadow-md" />
+          ) : (
+            <div className="relative w-[68%] h-[68%] rounded-full border-4 border-dashed border-slate-300/90 bg-gradient-to-br from-slate-100 via-white to-slate-200 shadow-inner flex flex-col items-center justify-center">
+              <span className="font-black italic text-slate-400 text-2xl sm:text-4xl leading-none animate-pulse">
+                ?
+              </span>
+              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 mt-0.5">
+                {pos}º
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Bloco 3D do Degrau (Tampo chanfrado + Painel Branco + Base OURO/PRATA/BRONZE) */}
@@ -474,7 +509,9 @@ export function CardPodioJornalistico({
             className={`bg-gradient-to-b from-white via-[#F8FAFC] to-[#E9EEF3] border-x border-slate-200/90 px-1.5 sm:px-3 py-2 flex flex-col items-center justify-center text-center shadow-sm ${corpoAltura}`}
           >
             <p
-              className={`font-black italic leading-tight tracking-tight text-[#084E2B] line-clamp-2 w-full ${
+              className={`font-black italic leading-tight tracking-tight line-clamp-2 w-full transition-all duration-500 ${
+                revelado ? 'text-[#084E2B]' : 'text-slate-400 tracking-widest'
+              } ${
                 isTelao
                   ? ehOuro
                     ? 'text-xs sm:text-lg lg:text-xl'
@@ -494,7 +531,9 @@ export function CardPodioJornalistico({
 
             {subtituloEscola && (
               <p
-                className={`mt-0.5 italic font-bold text-slate-700 truncate max-w-full ${
+                className={`mt-0.5 italic font-bold truncate max-w-full transition-all duration-500 ${
+                  revelado ? 'text-slate-700' : 'text-slate-400 uppercase tracking-wider'
+                } ${
                   isTelao
                     ? ehOuro
                       ? 'text-[10px] sm:text-sm'
@@ -507,7 +546,7 @@ export function CardPodioJornalistico({
               </p>
             )}
 
-            {item?.marca && (
+            {revelado && item?.marca && (
               <span className="mt-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[#084E2B] font-mono font-black text-[9px] sm:text-[10px]">
                 {item.marca}
               </span>
