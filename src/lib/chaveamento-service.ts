@@ -824,16 +824,17 @@ export function descreverEstruturaMataMata(
 
     const calcLadoMinBye = (m: number) => {
       if (m <= 1) return { prel: 0, oit: 0, qua: 0, semi: 0, byes: 0 };
+      const faseLocal = m > 16 ? 'PRELIMINAR' : m > 8 ? 'OITAVAS' : m > 4 ? 'QUARTAS' : m > 2 ? 'QUARTAS' : 'SEMIFINAL';
+      if (m === 2) {
+        return { prel: 0, oit: 0, qua: 0, semi: 1, byes: 0 };
+      }
+      if (faseLocal === 'QUARTAS') {
+        return { prel: 0, oit: 0, qua: m - 2, semi: 1, byes: 4 - m };
+      }
       const jIni = Math.floor(m / 2);
       const bIni = m % 2;
       const r = Math.ceil(m / 2);
-      if (faseIniGlobal === 'SEMIFINAL') {
-        return { prel: 0, oit: 0, qua: 0, semi: jIni, byes: bIni };
-      }
-      if (faseIniGlobal === 'QUARTAS') {
-        return { prel: 0, oit: 0, qua: jIni, semi: Math.max(0, r - 1), byes: bIni };
-      }
-      if (faseIniGlobal === 'OITAVAS') {
+      if (faseLocal === 'OITAVAS') {
         const qua = Math.max(0, r - 2);
         const r2 = Math.min(2, r);
         return { prel: 0, oit: jIni, qua, semi: Math.max(0, r2 - 1), byes: bIni };
@@ -887,29 +888,32 @@ export function descreverEstruturaMataMata(
     }
   }
 
-  // OPÇÃO 3: Chave Única Direta com BYE Mínimo (n%2 BYEs na abertura; nunca desperdiça confrontos)
-  const jIni = Math.floor(n / 2);
-  const byes = n % 2;
-  const r = Math.ceil(n / 2);
+  // OPÇÃO 3: Chave Única Direta com BYE Mínimo (garante 2 Semifinais para n >= 4)
   if (n <= 4) {
+    const jIni = Math.floor(n / 2);
+    const byes = n % 2;
     const semi = Math.min(2, jIni);
     return {
       titulo: 'Chave Única (BYE Mínimo)',
-      resumo: `${semi} Semis (${semi * 2} jogam${byes > 0 ? ` · ${byes} BYE` : ''}) · Final`,
+      resumo: `${semi} ${semi === 1 ? 'Semi' : 'Semis'} (${semi * 2} jogam${byes > 0 ? ` · ${byes} BYE` : ''}) · Final`,
     };
   }
   if (n <= 8) {
-    const semi = Math.max(1, r - 2);
+    const jIni = n - 4;
+    const byes = 8 - n;
     return {
       titulo: 'Chave Única (BYE Mínimo)',
-      resumo: `${jIni} Quartas (${jIni * 2} jogam${byes > 0 ? ` · ${byes} BYE` : ''}) · ${semi} ${semi === 1 ? 'Semi' : 'Semis'} · Final`,
+      resumo: `${jIni} ${jIni === 1 ? 'Quarta' : 'Quartas'} (${jIni * 2} jogam${byes > 0 ? ` · ${byes} BYE` : ''}) · 2 Semis · Final`,
     };
   }
+  const jIni = Math.floor(n / 2);
+  const byes = n % 2;
+  const r = Math.ceil(n / 2);
   if (n <= 16) {
     const qua = Math.max(0, r - 4);
     return {
       titulo: 'Chave Única (BYE Mínimo)',
-      resumo: `${jIni} Oitavas (${jIni * 2} jogam · ${byes} BYE) · ${qua} ${qua === 1 ? 'Quarta' : 'Quartas'} · 2 Semis · Final`,
+      resumo: `${jIni} Oitavas (${jIni * 2} jogam${byes > 0 ? ` · ${byes} BYE` : ''}) · ${qua} ${qua === 1 ? 'Quarta' : 'Quartas'} · 2 Semis · Final`,
     };
   }
   const oit = Math.max(0, r - 8);
@@ -917,7 +921,7 @@ export function descreverEstruturaMataMata(
   const qua = Math.max(0, r2 - 4);
   return {
     titulo: 'Chave Única (BYE Mínimo)',
-    resumo: `${jIni} Prelim. (${jIni * 2} jogam · ${byes} BYE) · ${oit} Oitavas · ${qua} Quartas · 2 Semis · Final`,
+    resumo: `${jIni} Prelim. (${jIni * 2} jogam${byes > 0 ? ` · ${byes} BYE` : ''}) · ${oit} Oitavas · ${qua} Quartas · 2 Semis · Final`,
   };
 }
 
@@ -1148,43 +1152,80 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
       if (m === 0) return [];
       if (m === 1) return [{ kind: 'TEAM', p: teams[0] }];
 
-      const qtdJogosAbertura = Math.floor(m / 2);
-      const pool: NodeArvoreMinBye[] = [];
-      // Se ímpar, apenas 1 equipe recebe BYE na abertura (mínimo possível) e vai para o topo da próxima etapa
-      if (m % 2 === 1) {
-        pool.push({ kind: 'TEAM', p: teams[m - 1] });
-      }
-      for (let i = 0; i < qtdJogosAbertura * 2; i += 2) {
-        pool.push({
-          kind: 'MATCH',
-          fase: faseAberturaMinBye,
-          grupo: grupoLabel,
-          a: { kind: 'TEAM', p: teams[i] },
-          b: { kind: 'TEAM', p: teams[i + 1] },
-        });
-      }
+      const faseLocal =
+        alvoFinal === 'LADO'
+          ? m > 16
+            ? 'PRELIMINAR'
+            : m > 8
+            ? 'OITAVAS'
+            : m > 2
+            ? 'QUARTAS'
+            : 'SEMIFINAL'
+          : faseAberturaMinBye;
 
       const mult = alvoFinal === 'GERAL' ? 2 : 1;
+      const pool: NodeArvoreMinBye[] = [];
+
+      if (faseLocal === 'QUARTAS') {
+        // Garante exatamente 4 semifinalistas no modo GERAL (2 Semis) ou 2 no modo LADO (1 Semi),
+        // evitando que uma equipe pule direto das Quartas para a Final (como ocorria com 5 ou 6 equipes).
+        const alvoPosQuartas = 2 * mult;
+        const qtdJogosQuartas = Math.max(1, m - alvoPosQuartas);
+        const matches: NodeArvoreMinBye[] = [];
+        for (let i = 0; i < qtdJogosQuartas * 2; i += 2) {
+          matches.push({
+            kind: 'MATCH',
+            fase: 'QUARTAS',
+            grupo: grupoLabel,
+            a: { kind: 'TEAM', p: teams[i] },
+            b: { kind: 'TEAM', p: teams[i + 1] },
+          });
+        }
+        const byes: NodeArvoreMinBye[] = teams
+          .slice(qtdJogosQuartas * 2)
+          .map((p) => ({ kind: 'TEAM', p }));
+
+        // Intercala BYEs com jogos das Quartas para distribuir igualmente entre as 2 Semifinais
+        const maxLen = Math.max(byes.length, matches.length);
+        for (let i = 0; i < maxLen; i++) {
+          if (i < byes.length) pool.push(byes[i]);
+          if (i < matches.length) pool.push(matches[i]);
+        }
+      } else {
+        const qtdJogosAbertura = Math.floor(m / 2);
+        if (m % 2 === 1) {
+          pool.push({ kind: 'TEAM', p: teams[m - 1] });
+        }
+        for (let i = 0; i < qtdJogosAbertura * 2; i += 2) {
+          pool.push({
+            kind: 'MATCH',
+            fase: faseLocal,
+            grupo: grupoLabel,
+            a: { kind: 'TEAM', p: teams[i] },
+            b: { kind: 'TEAM', p: teams[i + 1] },
+          });
+        }
+      }
+
       const etapasSeq: Array<{ fase: string; cap: number }> =
-        faseAberturaMinBye === 'PRELIMINAR'
+        faseLocal === 'PRELIMINAR'
           ? [
               { fase: 'OITAVAS', cap: 4 * mult },
               { fase: 'QUARTAS', cap: 2 * mult },
               { fase: 'SEMIFINAL', cap: 1 * mult },
             ]
-          : faseAberturaMinBye === 'OITAVAS'
+          : faseLocal === 'OITAVAS'
           ? [
               { fase: 'QUARTAS', cap: 2 * mult },
               { fase: 'SEMIFINAL', cap: 1 * mult },
             ]
-          : faseAberturaMinBye === 'QUARTAS'
+          : faseLocal === 'QUARTAS'
           ? [{ fase: 'SEMIFINAL', cap: 1 * mult }]
           : [];
 
       let cur = pool;
       for (const etapa of etapasSeq) {
         if (cur.length <= etapa.cap) continue;
-        // Garante que o BYE (posição 0) jogue obrigatoriamente nesta etapa — zero duplo-BYE
         const jogosEtapa = Math.min(cur.length - etapa.cap, Math.floor(cur.length / 2));
         const prox: NodeArvoreMinBye[] = [];
         for (let i = 0; i < jogosEtapa * 2; i += 2) {
@@ -1436,11 +1477,11 @@ export function gerarChaveamentoColetivoOuTenisMesa(params: {
       };
     }
 
-    // OPÇÃO 3: Chave Única Direta com BYE Mínimo (n%2 BYEs na abertura; coloca o máximo possível em jogo)
+    // OPÇÃO 3: Chave Única Direta com BYE Mínimo (garante 2 Semifinais para n >= 4)
     const { esq: poolEsq, dir: poolDir } = separarEmMetades(embBruto, Math.ceil(n / 2));
     const emb = [...poolEsq, ...poolDir];
-    const totalByesMin = n % 2;
-    const numJogosPrimeiraFaseMin = Math.floor(n / 2);
+    const totalByesMin = n >= 5 && n <= 8 ? 8 - n : n % 2;
+    const numJogosPrimeiraFaseMin = n >= 5 && n <= 8 ? n - 4 : Math.floor(n / 2);
 
     const finalistas = construirArvoreMinBye(emb, null, 'GERAL');
     const { resolveRef: resolveRefGeral, jogosSemifinalNums: jogosSemisGeral } = emitirArvoreEmFases(finalistas);

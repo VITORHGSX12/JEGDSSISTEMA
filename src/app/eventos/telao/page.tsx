@@ -39,6 +39,11 @@ import {
   CardPodioJornalistico,
   parsePodioConteudo,
 } from '@/components/eventos/CardPodioJornalistico';
+import {
+  construirFilaPodiosCerimonia,
+  PodioCerimoniaItem,
+} from '@/lib/premiacao-cerimonia';
+import { ApresentacaoPremiacaoOverlay } from '@/app/admin/dashboard/components/ApresentacaoPremiacaoOverlay';
 
 type SlideTipo =
   | 'AO_VIVO'
@@ -105,6 +110,8 @@ export default function TelaoEventosPage() {
   const [qrPublicoUrl, setQrPublicoUrl] = useState('');
   const [autorizadoSemed, setAutorizadoSemed] = useState<boolean | null>(null);
   const [imagensQuebradas, setImagensQuebradas] = useState<Record<string, boolean>>({});
+  const [modoPremiacaoAtivo, setModoPremiacaoAtivo] = useState(false);
+  const [filaPremiacao, setFilaPremiacao] = useState<PodioCerimoniaItem[]>([]);
 
   // Transição WHOOSH com logo JEGDS
   const [whooshAtivo, setWhooshAtivo] = useState(false);
@@ -467,17 +474,50 @@ export default function TelaoEventosPage() {
     }
   }, [aoVivoIdsKey, slides, slideIdx]);
 
+  const abrirCerimoniaPremiacao = useCallback(() => {
+    const baseBanco = construirFilaPodiosCerimonia(bundle.medalhas);
+    if (typeof window !== 'undefined') {
+      try {
+        const key = `jegds_cerimonia_fila_v1_${municipioId || 'default'}`;
+        const raw = localStorage.getItem(key);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const chavesExistentes = new Set(
+              parsed.map(
+                (p: PodioCerimoniaItem) =>
+                  `${p.modalidadeNome.toLowerCase()}__${p.categoria}__${p.sexo}__${(p.prova || '').toLowerCase()}`
+              )
+            );
+            const novos = baseBanco.filter(
+              (b) =>
+                !chavesExistentes.has(
+                  `${b.modalidadeNome.toLowerCase()}__${b.categoria}__${b.sexo}__${(b.prova || '').toLowerCase()}`
+                )
+            );
+            setFilaPremiacao(novos.length > 0 ? [...parsed, ...novos] : parsed);
+            setModoPremiacaoAtivo(true);
+            return;
+          }
+        }
+      } catch {}
+    }
+    setFilaPremiacao(baseBanco);
+    setModoPremiacaoAtivo(true);
+  }, [bundle.medalhas, municipioId]);
+
   useEffect(() => {
-    if (pausado || slides.length <= 1) return;
+    if (pausado || modoPremiacaoAtivo || slides.length <= 1) return;
     const tempo = slideAtual?.tipo === 'VIDEO_VINHETA' ? Math.max(segundosPorSlide, 20) : segundosPorSlide;
     const timer = setInterval(() => {
       irParaSlideComWhoosh(slideIdx + 1);
     }, tempo * 1000);
     return () => clearInterval(timer);
-  }, [pausado, segundosPorSlide, slideIdx, slides.length, slideAtual?.tipo, irParaSlideComWhoosh]);
+  }, [pausado, modoPremiacaoAtivo, segundosPorSlide, slideIdx, slides.length, slideAtual?.tipo, irParaSlideComWhoosh]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (modoPremiacaoAtivo) return;
       if (e.code === 'Space') {
         e.preventDefault();
         setPausado((p) => !p);
@@ -489,7 +529,7 @@ export default function TelaoEventosPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [slideIdx, irParaSlideComWhoosh]);
+  }, [slideIdx, irParaSlideComWhoosh, modoPremiacaoAtivo]);
 
   const handleMouseMove = () => {
     setMostrarControles(true);
@@ -1414,6 +1454,18 @@ export default function TelaoEventosPage() {
           <span>{pausado ? 'Retomar' : 'Pausar'}</span>
         </button>
 
+        {bundle.medalhas.length > 0 && (
+          <button
+            type="button"
+            onClick={abrirCerimoniaPremiacao}
+            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#C81219] to-[#D97706] hover:brightness-110 text-white text-xs font-black flex items-center gap-1.5 shadow-sm cursor-pointer"
+            title="Iniciar apresentação oficial de premiação (Mistério → 3º → 2º → 1º)"
+          >
+            <Trophy className="w-3.5 h-3.5" />
+            <span>Iniciar Premiação</span>
+          </button>
+        )}
+
         <button type="button" onClick={() => irParaSlideComWhoosh(slideIdx + 1)} className="p-2 rounded-xl hover:bg-white/10 cursor-pointer" title="Próximo Slide (Whoosh)">
           <ChevronRight className="w-4 h-4" />
         </button>
@@ -1479,6 +1531,17 @@ export default function TelaoEventosPage() {
           <span>{isFullscreen ? 'Sair' : 'Tela Cheia'}</span>
         </button>
       </div>
+
+      {/* MODO CERIMÔNIA DE PREMIAÇÃO NO TELÃO */}
+      {modoPremiacaoAtivo && (
+        <ApresentacaoPremiacaoOverlay
+          podios={filaPremiacao}
+          modoIntervalo="MISTO"
+          siglaEvento={siglaEvento}
+          nomeEvento={nomeEvento}
+          onFechar={() => setModoPremiacaoAtivo(false)}
+        />
+      )}
     </div>
   );
 }
