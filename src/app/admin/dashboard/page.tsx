@@ -65,6 +65,7 @@ import { AbaSumulas } from './components/AbaSumulas';
 import { AbaComunicados } from './components/AbaComunicados';
 import { AbaCrachaLogistica } from './components/AbaCrachaLogistica';
 import { AbaEventosCompeticao } from './components/AbaEventosCompeticao';
+import { ModalConfigCadernoAtletismo, OpcoesCadernoAtletismo } from './components/ModalConfigCadernoAtletismo';
 import { ModalCadastroAtleta } from '@/app/escola/atletas/components/ModalCadastroAtleta';
 
 export default function AdminDashboardPage() {
@@ -738,7 +739,10 @@ export default function AdminDashboardPage() {
     await JegdPdfGenerator.gerarCadernoGeralFinais(modalidadesCompletas, partidasFinais);
   };
 
-  const handleGerarCadernoPistaAtletismo = async (mod?: ModalidadeConfig) => {
+  const handleGerarCadernoPistaAtletismo = async (
+    mod?: ModalidadeConfig,
+    opcoes?: OpcoesCadernoAtletismo
+  ) => {
     const modAtletismo =
       mod ||
       modalidades.find((m) => m.codigo.toLowerCase().includes('atletismo') || m.nome.toLowerCase().includes('atletismo'));
@@ -759,7 +763,10 @@ export default function AdminDashboardPage() {
       modalidade: modAtletismo,
       categoriasData,
       chaveamentosAtletismo,
-      maxRaias: 5,
+      maxRaias: opcoes?.maxRaias || 5,
+      filtroPares: opcoes?.filtroPares,
+      provasFiltro: opcoes?.provasFiltro,
+      tituloEtapaPersonalizado: opcoes?.tituloEtapaPersonalizado,
     });
   };
 

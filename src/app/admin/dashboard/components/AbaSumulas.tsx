@@ -22,6 +22,7 @@ import { JegdPdfGenerator } from '@/lib/pdf-generator';
 import { RelatorioDelegacaoService } from '@/lib/pdf/relatorio-delegacao';
 import { JegdStorage } from '@/lib/storage';
 import { RelatorioEscolaDetalhado } from '@/components/relatorios/RelatorioEscolaDetalhado';
+import { ModalConfigCadernoAtletismo, OpcoesCadernoAtletismo } from './ModalConfigCadernoAtletismo';
 
 interface AbaSumulasProps {
   modalidades: ModalidadeConfig[];
@@ -33,7 +34,7 @@ interface AbaSumulasProps {
   handleGerarCadernoGeralArbitragem: (incluirEspacoFinais?: boolean) => Promise<void> | void;
   handleGerarCadernoFinaisModalidade?: (modalidade: ModalidadeConfig) => Promise<void> | void;
   handleGerarCadernoGeralFinais?: () => Promise<void> | void;
-  handleGerarCadernoPistaAtletismo?: (modalidade?: ModalidadeConfig) => Promise<void> | void;
+  handleGerarCadernoPistaAtletismo?: (modalidade?: ModalidadeConfig, opcoes?: OpcoesCadernoAtletismo) => Promise<void> | void;
   handleGerarCadernoEscola?: (escola: Escola) => Promise<void> | void;
   handleGerarModeloManual?: (modalidade?: ModalidadeConfig, categoria?: string, sexo?: string) => Promise<void> | void;
 }
@@ -62,6 +63,7 @@ export function AbaSumulas({
   const [gerandoId, setGerandoId] = useState<string | null>(null);
   const [reorganizando, setReorganizando] = useState(false);
   const [avisoReorg, setAvisoReorg] = useState<string | null>(null);
+  const [modalCadernoAtletismoMod, setModalCadernoAtletismoMod] = useState<ModalidadeConfig | null>(null);
 
   const handleReorganizarEquipesAB = async () => {
     try {
@@ -784,17 +786,15 @@ export function AbaSumulas({
                         <button
                           type="button"
                           disabled={gerandoId === 'pista-atletismo'}
-                          onClick={() =>
-                            executarGeracao('pista-atletismo', () => handleGerarCadernoPistaAtletismo(mod))
-                          }
+                          onClick={() => setModalCadernoAtletismoMod(mod)}
                           className="w-full py-2 px-2.5 rounded-xl bg-[#0F2540] hover:bg-[#17355A] text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-                          title="Gera o Caderno de Pista ordenado do Pré-Mirim/Mirim ao Júnior com raias, próxima etapa em branco e folha de Final"
+                          title="Escolher categorias, naipes e provas para gerar o Caderno de Pista / Atletismo separado por etapa"
                         >
                           <ClipboardList className="w-3.5 h-3.5 text-amber-400" />
                           <span>
                             {gerandoId === 'pista-atletismo'
                               ? 'Gerando Caderno de Pista...'
-                              : 'Caderno de Pista / Raias (Mirim → Júnior)'}
+                              : 'Caderno de Pista / Escolher Etapas'}
                           </span>
                         </button>
                       )}
@@ -903,6 +903,20 @@ export function AbaSumulas({
             ))}
           </div>
         </div>
+      )}
+
+      {handleGerarCadernoPistaAtletismo && (
+        <ModalConfigCadernoAtletismo
+          aberto={Boolean(modalCadernoAtletismoMod)}
+          onFechar={() => setModalCadernoAtletismoMod(null)}
+          atletas={atletas}
+          inscricoes={inscricoes}
+          onConfirmar={(opcoes) =>
+            executarGeracao('pista-atletismo', () =>
+              handleGerarCadernoPistaAtletismo(modalCadernoAtletismoMod || undefined, opcoes)
+            )
+          }
+        />
       )}
     </div>
   );

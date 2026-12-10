@@ -53,6 +53,7 @@ import { gerarPdfChaveamentoOficial, gerarPdfChaveamentoVisual } from '@/lib/pdf
 import { SumulaChamadaService, CategoriaSumulaData } from '@/lib/pdf/sumula-chamada';
 import { JegdStorage } from '@/lib/storage';
 import { ChaveamentoInterativo } from './ChaveamentoInterativo';
+import { ModalConfigCadernoAtletismo, OpcoesCadernoAtletismo } from './ModalConfigCadernoAtletismo';
 
 const MODALIDADES_OFICIAIS = [
   { codigo: 'futsal', nome: 'Futsal' },
@@ -126,6 +127,7 @@ export function PainelChaveamentoOficial({
   const [podioRapidoAtletismo, setPodioRapidoAtletismo] = useState<
     Record<string, { ouroId: string; prataId: string; bronzeId: string }>
   >({});
+  const [modalCadernoAtletismoAberto, setModalCadernoAtletismoAberto] = useState(false);
 
   const modObj = useMemo(
     () => MODALIDADES_OFICIAIS.find((m) => m.codigo === modCodigo) || MODALIDADES_OFICIAIS[0],
@@ -719,7 +721,7 @@ export function PainelChaveamentoOficial({
     }
   };
 
-  const handleGerarCadernoPistaAtletismoChaveamento = async () => {
+  const handleGerarCadernoPistaAtletismoChaveamento = async (opcoes?: OpcoesCadernoAtletismo) => {
     const modAtletismo =
       modalidades?.find((m) => normalizarCodigoModalidade(m.codigo) === 'atletismo') ||
       ({
@@ -770,7 +772,10 @@ export function PainelChaveamentoOficial({
       modalidade: modAtletismo,
       categoriasData: Array.from(catsMap.values()),
       chaveamentosAtletismo: chsAtl,
-      maxRaias: Number(raiasAtletismo) || 5,
+      maxRaias: opcoes?.maxRaias || Number(raiasAtletismo) || 5,
+      filtroPares: opcoes?.filtroPares,
+      provasFiltro: opcoes?.provasFiltro,
+      tituloEtapaPersonalizado: opcoes?.tituloEtapaPersonalizado,
     });
   };
 
@@ -908,9 +913,9 @@ export function PainelChaveamentoOficial({
         <div className="flex items-center gap-2 flex-wrap shrink-0">
           <button
             type="button"
-            onClick={handleGerarCadernoPistaAtletismoChaveamento}
+            onClick={() => setModalCadernoAtletismoAberto(true)}
             className="px-3.5 py-2.5 rounded-xl bg-[#0F2540] hover:bg-[#17355A] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs cursor-pointer transition-colors"
-            title="Gerar Caderno Oficial de Pista do Atletismo (Pré-Mirim/Mirim ao Júnior, com Raias + Folha Próxima Etapa + Final)"
+            title="Escolher categorias, naipes e provas para gerar o Caderno Oficial de Pista do Atletismo separado por etapa"
           >
             <Printer className="w-4 h-4 text-amber-400" />
             <span>Súmulas de Pista (Atletismo)</span>
@@ -2247,6 +2252,16 @@ export function PainelChaveamentoOficial({
           </div>
         </div>
       )}
+
+      <ModalConfigCadernoAtletismo
+        aberto={modalCadernoAtletismoAberto}
+        onFechar={() => setModalCadernoAtletismoAberto(false)}
+        atletas={atletas}
+        inscricoes={inscricoes}
+        chaveamentosAtletismo={chaveamentos.filter((c) => c.formato === 'BALIZAMENTO_ATLETISMO')}
+        raiasPadrao={Number(raiasAtletismo) || 5}
+        onConfirmar={(opcoes) => handleGerarCadernoPistaAtletismoChaveamento(opcoes)}
+      />
     </div>
   );
 }

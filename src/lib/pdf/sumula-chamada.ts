@@ -3035,22 +3035,39 @@ export class SumulaChamadaService {
     categoriasData: CategoriaSumulaData[];
     chaveamentosAtletismo?: ChaveamentoEventoItem[];
     maxRaias?: number;
+    filtroPares?: string[];
+    provasFiltro?: string[];
+    tituloEtapaPersonalizado?: string;
   }): Promise<void> {
     const doc = criarDocumentoA4('portrait');
     const maxRaias = params.maxRaias || 5;
     const dataEvento = new Date(params.modalidade.dataEvento).toLocaleDateString('pt-BR');
+    const filtroParesSet =
+      Array.isArray(params.filtroPares) ? new Set(params.filtroPares) : null;
+    const normProva = (s: string) =>
+      (s || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
+    const provasFiltroSet =
+      Array.isArray(params.provasFiltro) && params.provasFiltro.length > 0
+        ? new Set(params.provasFiltro.map(normProva))
+        : null;
 
     // 1. Montar blocos ordenados por Categoria (Pré-Mirim -> Júnior) -> Naipe (Masc -> Fem)
     const paresSet = new Map<string, { categoria: string; sexo: string }>();
 
     params.categoriasData.forEach((c) => {
-      if (c.atletasComEscola.length > 0) {
-        paresSet.set(`${c.categoria}__${c.sexo}`, { categoria: c.categoria, sexo: c.sexo });
+      const k = `${c.categoria}__${c.sexo}`;
+      if (c.atletasComEscola.length > 0 && (!filtroParesSet || filtroParesSet.has(k))) {
+        paresSet.set(k, { categoria: c.categoria, sexo: c.sexo });
       }
     });
     (params.chaveamentosAtletismo || []).forEach((ch) => {
-      if (ch.formato === 'BALIZAMENTO_ATLETISMO') {
-        paresSet.set(`${ch.categoria}__${ch.sexo}`, { categoria: ch.categoria, sexo: ch.sexo });
+      const k = `${ch.categoria}__${ch.sexo}`;
+      if (ch.formato === 'BALIZAMENTO_ATLETISMO' && (!filtroParesSet || filtroParesSet.has(k))) {
+        paresSet.set(k, { categoria: ch.categoria, sexo: ch.sexo });
       }
     });
 
@@ -3125,6 +3142,16 @@ export class SumulaChamadaService {
             maxRaiasPorSerie: maxRaias,
           });
         }
+      }
+
+      if (provasBloco.length > 0 && provasFiltroSet) {
+        provasBloco = provasBloco.filter((pr) => {
+          const pNorm = normProva(pr.prova);
+          return (
+            provasFiltroSet.has(pNorm) ||
+            Array.from(provasFiltroSet).some((f) => pNorm.includes(f) || f.includes(pNorm))
+          );
+        });
       }
 
       if (provasBloco.length > 0) {
@@ -3384,15 +3411,18 @@ export class SumulaChamadaService {
         { align: 'center' }
       );
 
+      const categoriasIncluidasLabels = Array.from(
+        new Set(blocos.map((b) => b.categoria.replace(/_/g, '-').toUpperCase()))
+      ).join(' → ');
+      const etapaExtra = (params.tituloEtapaPersonalizado || '').trim();
+      const subLinhaHeader = etapaExtra
+        ? `${etapaExtra.toUpperCase()}  •  CATEGORIAS: ${categoriasIncluidasLabels}`
+        : `CATEGORIAS: ${categoriasIncluidasLabels}  •  RAIAS + PRÓXIMA ETAPA + FINAL NA SÚMULA`;
+
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.3);
+      doc.setFontSize(7.1);
       doc.setTextColor(255, 240, 196);
-      doc.text(
-        'ORDEM: PRÉ-MIRIM → MIRIM → INFANTIL → INFANTO → JÚNIOR  •  RAIAS + PRÓXIMA ETAPA + FINAL NA SÚMULA',
-        pageWidth / 2,
-        y + 20.2,
-        { align: 'center' }
-      );
+      doc.text(ajustarTexto(doc, subLinhaHeader, contentWidth - 6), pageWidth / 2, y + 20.2, { align: 'center' });
 
       y += 28;
 
@@ -3427,7 +3457,7 @@ export class SumulaChamadaService {
       doc.setTextColor(...CORES_JEGD.escuro);
       doc.text(
         pagIdx === 0
-          ? 'ÍNDICE DE PROVAS POR CATEGORIA (DO PRÉ-MIRIM / MIRIM AO JÚNIOR)'
+          ? `ÍNDICE DE PROVAS POR CATEGORIA (${categoriasIncluidasLabels})`
           : 'ÍNDICE DE PROVAS (CONTINUAÇÃO)',
         margin,
         y
@@ -3510,7 +3540,18 @@ export class SumulaChamadaService {
       });
     }
 
+    const sufixoSlug = (params.tituloEtapaPersonalizado || '')
+      .trim()
+      .toUpperCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    const nomeArquivoFinal = sufixoSlug
+      ? `CADERNO_PISTA_ATLETISMO_${sufixoSlug}_JEGDS2026.pdf`
+      : 'CADERNO_PISTA_RAIAS_ATLETISMO_JEGDS2026.pdf';
+
     aplicarRodapePaginado(doc, 'JEGDS 2026 • Caderno Oficial de Pista & Raias — Atletismo', contextosPorPagina);
-    abrirPdfNovaGuia(doc, 'CADERNO_PISTA_RAIAS_ATLETISMO_JEGDS2026.pdf');
+    abrirPdfNovaGuia(doc, nomeArquivoFinal);
   }
 }

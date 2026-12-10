@@ -97,6 +97,9 @@ export class JegdPdfGenerator {
     categoriasData: any[];
     chaveamentosAtletismo?: any[];
     maxRaias?: number;
+    filtroPares?: string[];
+    provasFiltro?: string[];
+    tituloEtapaPersonalizado?: string;
   }): Promise<void> {
     return SumulaChamadaService.gerarCadernoPistaAtletismo(params);
   }
